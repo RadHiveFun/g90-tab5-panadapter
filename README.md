@@ -24,9 +24,11 @@ RadHive G90 Panadapter firmware is released under the [GNU General Public Licens
 
 From G90.24, PSK Reporter identifies the decoder as **RadHive G90 Panadapter** followed by the firmware version. For questions about this port, [contact RadHive](https://elekitsorparts.com/contact-us/) or email [hamgearusa@gmail.com](mailto:hamgearusa@gmail.com).
 
-## Tab5 firmware · v2.5.1-G90.29
+## Tab5 firmware · v2.5.1-G90.30
 
-[Download the signed Wi-Fi update](firmware/Tab5/v2.5.1-G90.29/v2.5.1-G90.29.g90) · [Matching source ZIP](firmware/Tab5/v2.5.1-G90.29/RadHive-G90-Panadapter-v2.5.1-G90.29-source.zip) · [Checksums](firmware/Tab5/v2.5.1-G90.29/SHA256SUMS.txt)
+[Download the signed Wi-Fi update](firmware/Tab5/v2.5.1-G90.30/v2.5.1-G90.30.g90) · [Matching source ZIP](firmware/Tab5/v2.5.1-G90.30/RadHive-G90-Panadapter-v2.5.1-G90.30-source.zip) · [Checksums](firmware/Tab5/v2.5.1-G90.30/SHA256SUMS.txt)
+
+**G90.30 identifies this port as RadHive G90 Panadapter.** QRZ and HamQTH use the URL-safe name `RadHive-G90-Panadapter`. New ADIF logs, exports, eQSL and LoTW uploads use the full name. The WSJT-X UDP sender ID has also changed. If your logging software filters by sender, select **RadHive G90 Panadapter**. Existing SD folders and log files stay in place.
 
 **G90.29 keeps CAT connected during FT4 and FT8 audio recovery.** After ten minutes of idle receive slots without a decode, the Tab5 refreshes its spectrum floor on the next I/Q batch. This keeps the USB stream open and avoids the brief loss of frequency, mode and bandwidth caused by reopening CAT. A real capture overrun still stops the stream for recovery.
 
@@ -36,7 +38,9 @@ From G90.28, the Tab5 checks this repository for newer signed firmware. Tap the 
 
 This release follows [QRP-Atlas v2.5.1](https://github.com/SteffenLav/QRP-Atlas/tree/4af636d9f4d1f6a0178001fc780580ae4141b00e) and the matching KX3 port. It includes the 12-tile mode picker, revised settings drawer, Sound and Input controls, JS8 chat updates, live WSPR waterfall while waiting for a slot and improved browser streaming.
 
-**Testing.** The G90.29 receiver test covers an idle reset during live CAT polling, invalid I/Q batches and a full receive buffer. The GitHub updater tests cover both app slots and reject damaged packages. Automatic RTTY speed and shift detection missed the ten-second target in 8 of 425 synthetic cases on all three ports. Select a known speed and shift manually if needed. The previous [G90.28 package](firmware/Tab5/v2.5.1-G90.28/) remains available.
+**Protect your log.** Keep the Tab5 powered during updates and log rotation. Back up your station log regularly. Simulated power cuts during log rotation caused incomplete or missing records in some tests on both G90.29 and G90.30.
+
+**Testing.** Offline tests checked callsign lookup requests, ADIF headers, older archive layouts, the LoTW program name and WSJT-X messages. The GitHub updater tests cover both app slots and reject damaged packages. Automatic RTTY speed and shift detection missed the ten-second target in 8 of 425 synthetic cases on all three ports. Select a known speed and shift manually if needed. The previous [G90.29 package](firmware/Tab5/v2.5.1-G90.29/) remains available.
 
 RadHive adapted [QRP-Atlas by Steffen Lav (OZ1LAV)](https://github.com/SteffenLav/QRP-Atlas) for the Xiegu G90 and G90S under [GPL-3.0](LICENSE). On GitHub, select **Download raw file** on the package page. The signed update is for a Tab5 already running G90.13 or later. The radio and adapter run separate firmware.
 
@@ -70,7 +74,7 @@ node tests/web_stream_pacing.cjs
 python3 -B tools/check_tx_guard.py
 ```
 
-To replay the GitHub updater with the ESP-IDF Python environment, run `python -B tests/ota_github.py firmware/Tab5/v2.5.1-G90.29/v2.5.1-G90.29.g90`.
+To replay the GitHub updater with the ESP-IDF Python environment, run `python -B tests/ota_github.py firmware/Tab5/v2.5.1-G90.30/v2.5.1-G90.30.g90`.
 
 For the optional interface comparison, set `TAB5_KX3` to a matching KX3 development checkout containing the upstream v2.5.1 tag and run `python3 -B tests/check_interface.py`.
 

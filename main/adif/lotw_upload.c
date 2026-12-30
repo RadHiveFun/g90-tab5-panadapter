@@ -7,6 +7,7 @@
 #include "file_commit.h"
 #include "spiffs_guard.h"
 #include "lotw_upload.h"
+#include "../g90_identity.h"
 #include "lotw_tq8.h"
 #include "adif_log.h"
 #include "settings.h"
@@ -372,8 +373,8 @@ uint8_t *lotw_build_tq8_gz(int from, int max_qsos,
     sctx_ok = true;
 
     {
-        char ident[64];
-        snprintf(ident, sizeof ident, "QRP-Atlas %s",
+        char ident[sizeof(G90_PROGRAM_NAME " ") + sizeof(esp_app_get_description()->version)];
+        snprintf(ident, sizeof ident, G90_PROGRAM_NAME " %s",
                  esp_app_get_description()->version);
         // Tolerate a county entered in the ADIF "ST,County" style: LoTW wants
         // the name alone and rejects the combined form outright, so strip
@@ -461,11 +462,11 @@ static bool lotw_post_tq8(const uint8_t *gz, size_t gz_len,
     *accepted = false;
     msg[0] = '\0';
 
-    static const char boundary[] = "qmxPanadapterTq8Boundary";
+    static const char boundary[] = "RadHiveG90Tq8Boundary";
     char head[256];
     int head_len = snprintf(head, sizeof head,
         "--%s\r\n"
-        "Content-Disposition: form-data; name=\"upfile\"; filename=\"qmx_panadapter.tq8\"\r\n"
+        "Content-Disposition: form-data; name=\"upfile\"; filename=\"" G90_TQ8_FILENAME "\"\r\n"
         "Content-Type: application/octet-stream\r\n\r\n", boundary);
     char tail[64];
     int tail_len = snprintf(tail, sizeof tail, "\r\n--%s--\r\n", boundary);
@@ -494,6 +495,7 @@ static bool lotw_post_tq8(const uint8_t *gz, size_t gz_len,
 
     esp_http_client_config_t http_cfg = {
         .url           = LOTW_UPLOAD_URL,
+        .user_agent    = G90_PRODUCT,
         .method        = HTTP_METHOD_POST,
         .timeout_ms    = 30000,
         .event_handler = http_event_handler,

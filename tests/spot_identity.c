@@ -58,7 +58,7 @@ static void check_version(const esp_app_desc_t *app, const char *version)
 
 int main(void)
 {
-    const esp_app_desc_t normal={"v2.5.1-G90.29"}, longest={"1234567890123456789012345678901"};
+    const esp_app_desc_t normal={"v2.5.1-G90.30"}, longest={"1234567890123456789012345678901"};
     check_version(&normal,normal.version);
     check_version(&longest,longest.version);
     check_version(&(esp_app_desc_t){""},"dev");

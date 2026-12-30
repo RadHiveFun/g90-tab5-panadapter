@@ -4835,7 +4835,7 @@ function adifImportMessage(j) {
     const now = new Date();
     const pad = n => String(n).padStart(2, "0");
     const stamp = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate());
-    const program = isKx3Port ? "G90-Panadapter" : "QMX-Panadapter";
+    const program = "RadHive G90 Panadapter";
     const body = program + " selected QSOs" + String.fromCharCode(10) +
       "<ADIF_VER:5>3.1.4 <PROGRAMID:" + program.length + ">" + program + " <EOH>" + String.fromCharCode(10) +
       chosen.map(r => r._raw + "<EOR>").join(String.fromCharCode(10)) + String.fromCharCode(10);

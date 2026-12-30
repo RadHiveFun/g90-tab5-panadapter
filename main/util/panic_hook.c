@@ -214,7 +214,7 @@ void panic_hook_report_previous(void)
     ESP_LOGE(TAG, "  MEPC=0x%08x MTVAL=0x%08x MCAUSE=0x%08x RA=0x%08x SP=0x%08x",
              (unsigned)r->mepc, (unsigned)r->mtval, (unsigned)r->mcause,
              (unsigned)r->ra, (unsigned)r->sp);
-    ESP_LOGE(TAG, "  decode : riscv32-esp-elf-addr2line -e build/qmx_panadapter.elf 0x%08x 0x%08x",
+    ESP_LOGE(TAG, "  decode : riscv32-esp-elf-addr2line -e build-g90/tab5_g90_rx.elf 0x%08x 0x%08x",
              (unsigned)r->mepc, (unsigned)r->ra);
     ESP_LOGE(TAG, "=== end of crash record ===");
 }

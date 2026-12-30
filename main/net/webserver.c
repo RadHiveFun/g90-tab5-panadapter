@@ -77,6 +77,8 @@
 #include "adif/wavelog_pull.h" // issue 25 roster: confirmations from Wavelog
 #include "adif/adif_log.h"    // adif_log_count / adif_log_file_path / adif_log_clear
 #include "ft8_hop.h"          // FT8/FT4 band hopping: band names, state
+#include "../g90_identity.h"
+#include "adif/adif_rotate.h"
 #include "adif/adif_check.h"  // #263 "check my log" - completeness pass
 #include "util/dma_owners.h"
 #include "util/task_stacks.h"   // on-demand stack headroom (#329)
@@ -6248,15 +6250,20 @@ static esp_err_t adif_get_handler(httpd_req_t *req)
 
     FILE *f = fopen(adif_log_file_path(), "r");
     if (!f) {
-        esp_err_t err = httpd_resp_sendstr(req,
-            "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n");
+        esp_err_t err = httpd_resp_sendstr(req, ROT_ARC_HEADER);
         webserver_ws_set_paused(false);
         return err;
     }
 
+    // A pre-upgrade log may still carry its original header. Rebrand the
+    // download only, preserving record bytes and archive offsets on disk.
+    char buf[1024];
     esp_err_t err = ESP_OK;
+    if (fgets(buf, sizeof buf, f)) {
+        rot_export_header(buf, sizeof buf);
+        err = httpd_resp_send_chunk(req, buf, (ssize_t)strlen(buf));
+    }
     if (!act[0] && !day[0]) {
-        char buf[1024];
         size_t n;
         while ((n = fread(buf, 1, sizeof(buf), f)) > 0 && err == ESP_OK)
             err = httpd_resp_send_chunk(req, buf, (ssize_t)n);
@@ -6269,26 +6276,21 @@ static esp_err_t adif_get_handler(httpd_req_t *req)
             err = ESP_FAIL;
         }
     } else {
-        // Line-wise so each record can be tested. The header line is always
-        // emitted - an ADIF file without one is rejected by most loggers even
-        // when every record in it is valid.
+        // The header has already been sent. Filter records only.
         char needle[40];
         if (act[0])
             snprintf(needle, sizeof(needle), "<MY_SIG_INFO:%u>%s", (unsigned)strlen(act), act);
         else
             snprintf(needle, sizeof(needle), "<QSO_DATE:8>%s", day);
-        char line[1024];
-        bool header_done = false;
-        while (fgets(line, sizeof(line), f) && err == ESP_OK) {
-            bool keep;
-            if (!header_done) { header_done = true; keep = true; }
-            else {
-                keep = false;
-                for (const char *p = line; *p && !keep; p++)
-                    if (strncasecmp(p, needle, strlen(needle)) == 0) keep = true;
+        while (err == ESP_OK && fgets(buf, sizeof buf, f)) {
+            for (const char *p = buf; *p; p++) {
+                if (strncasecmp(p, needle, strlen(needle)) == 0) {
+                    err = httpd_resp_send_chunk(req, buf, (ssize_t)strlen(buf));
+                    break;
+                }
             }
-            if (keep) err = httpd_resp_send_chunk(req, line, (ssize_t)strlen(line));
         }
+        if (ferror(f)) err = ESP_FAIL;
     }
     fclose(f);
     /* The terminating 0-length chunk MUST NOT be sent if the body failed
@@ -7707,7 +7709,7 @@ static esp_err_t lotw_tq8_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
     httpd_resp_set_type(req, "application/octet-stream");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"qmx_panadapter.tq8\"");
+    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"" G90_TQ8_FILENAME "\"");
     esp_err_t rc = httpd_resp_send(req, (const char *)gz, (ssize_t)gz_len);
     free(gz);
     return rc;

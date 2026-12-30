@@ -14,13 +14,53 @@
 // and finishes the move. They are never in neither file.
 
 #include "adif_rotate.h"
+#include "../g90_identity.h"
 
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
-const char ROT_ARC_HEADER[] =
-    "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n";
+_Static_assert(sizeof(G90_PROGRAM_NAME) - 1 == 22, "Check ADIF PROGRAMID length");
+#define HEADER_END "<EOH>\n"
+const char ROT_ARC_HEADER[] = G90_ADIF_PREFIX HEADER_END;
+
+// Read-only compatibility. G90.26 declared 13 bytes for the 14-byte name.
+// Preserve the exact old bytes when locating records in an interrupted move.
+static const char *const archive_headers[] = {
+    ROT_ARC_HEADER,
+    "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas " HEADER_END,
+    "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter " HEADER_END,
+    "<ADIF_VER:5>3.1.4 <PROGRAMID:14>QMX-Panadapter " HEADER_END,
+};
+
+void rot_export_header(char *line, size_t cap)
+{
+    // Change only the exported copy. Preserve rotation counters and any
+    // extra fields verbatim, and leave unfamiliar headers alone.
+    const size_t cur = sizeof(G90_ADIF_PREFIX) - 1;
+    for (size_t i = 1; i < sizeof archive_headers / sizeof *archive_headers; i++) {
+        size_t old = strlen(archive_headers[i]) - (sizeof(HEADER_END) - 1);
+        if (strncmp(line, archive_headers[i], old) != 0) continue;
+        size_t tail = strlen(line + old) + 1;
+        if (cur + tail <= cap) {
+            memmove(line + cur, line + old, tail);
+            memcpy(line, G90_ADIF_PREFIX, cur);
+        }
+        return;
+    }
+}
+
+// A short file can be a complete older header. Only an exact prefix of a
+// known header is safe to treat as a torn write. Never delete a foreign file.
+static long archive_header_length(const char *buf, size_t n)
+{
+    for (size_t i = 0; i < sizeof archive_headers / sizeof *archive_headers; i++) {
+        size_t len = strlen(archive_headers[i]);
+        if (!memcmp(buf, archive_headers[i], n < len ? n : len))
+            return n < len ? 0 : (long)len;
+    }
+    return -1;
+}
 
 #define TAG_ARCHIVED  "<APP_QMXPAN_ARCHIVED:"
 #define TAG_ARC_BYTES "<APP_QMXPAN_ARCHIVE_BYTES:"
@@ -54,15 +94,14 @@ void rot_hdr_parse(const char *line, size_t len, rot_hdr_t *h)
 
 int rot_hdr_format(char *out, size_t sz, const rot_hdr_t *h)
 {
-    // A log that never rotated keeps the header every earlier release wrote.
+    // A log that has never rotated needs no archive counters.
     if (h->archived == 0 && h->arc_bytes == 0)
         return snprintf(out, sz, "%s", ROT_ARC_HEADER);
     char a[12], b[12];
     int al = snprintf(a, sizeof a, "%lu", (unsigned long)h->archived);
     int bl = snprintf(b, sizeof b, "%lu", (unsigned long)h->arc_bytes);
     return snprintf(out, sz,
-        "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas "
-        TAG_ARCHIVED "%d>%s " TAG_ARC_BYTES "%d>%s <EOH>\n", al, a, bl, b);
+        G90_ADIF_PREFIX TAG_ARCHIVED "%d>%s " TAG_ARC_BYTES "%d>%s <EOH>\n", al, a, bl, b);
 }
 
 // ---- helpers ---------------------------------------------------------------
@@ -243,19 +282,20 @@ void rot_run(const rot_io_t *io, uint32_t max_rotate, rot_result_t *r)
     if (h.arc_bytes == 0) {
         if (h.archived != 0) { say(io, r, ROT_MISMATCH, true, "log header names archived records but no archive size"); return; }
         if (arc < 0) base = -1;
-        else if (arc < hl) {
-            // The archive's creation was cut before its header landed.
-            if (!io->remove(io->ctx, ROT_ARC)) { say(io, r, ROT_IO, true, "cannot remove a torn archive header"); return; }
-            arc = -1; base = -1;
-        } else {
+        else {
+            long want = arc < hl ? arc : hl;
             void *f = io->open(io->ctx, ROT_ARC, "rb");
-            long g = f ? io->read(io->ctx, f, io->buf, hl) : -1;
+            long g = f ? io->read(io->ctx, f, io->buf, want) : -1;
             if (f) io->close(io->ctx, f);
-            if (g != hl) { say(io, r, ROT_IO, true, "cannot read the archive header"); return; }
-            if (memcmp(io->buf, ROT_ARC_HEADER, (size_t)hl) != 0) {
+            if (g != want) { say(io, r, ROT_IO, true, "cannot read the archive header"); return; }
+            base = archive_header_length(io->buf, (size_t)g);
+            if (base < 0) {
                 say(io, r, ROT_MISMATCH, true, "the card's archive is not one this firmware wrote"); return;
             }
-            base = hl;
+            if (base == 0) {
+                if (!io->remove(io->ctx, ROT_ARC)) { say(io, r, ROT_IO, true, "cannot remove a torn archive header"); return; }
+                arc = -1; base = -1;
+            }
         }
     } else {
         if (arc < 0) {

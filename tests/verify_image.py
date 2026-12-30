@@ -30,6 +30,10 @@ print(project["app_bin"], len(image), "bytes")
 print("SHA256", sha256(image).hexdigest())
 print("ELF SHA256", image[176:208].hex())
 print("PASS  app descriptor, ELF match and appended image digest")
+for token in (b";agent=RadHive-G90-Panadapter", b"&prg=RadHive-G90-Panadapter",
+              b"RadHive-G90-Panadapter.tq8", b"<PROGRAMID:22>RadHive G90 Panadapter"):
+    assert token in image, token
+print("PASS  QRZ and HamQTH identifiers, ADIF program name and LoTW filename")
 
 commands = json.loads((build / "compile_commands.json").read_text())
 units = {Path(e["file"]).relative_to(root / "main"): e for e in commands

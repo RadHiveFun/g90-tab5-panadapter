@@ -15,6 +15,7 @@
 #include "esp_attr.h"   // EXT_RAM_BSS_ATTR
 #include "eqsl_upload.h"
 #include "adif_log.h"
+#include "adif_rotate.h"
 #include "settings.h"
 
 #include "esp_http_client.h"
@@ -195,8 +196,7 @@ bool eqsl_upload_pending(eqsl_upload_result_t *result)
             result->failed = 1;
             break;
         }
-        int blob_len = snprintf(blob, EQSL_RAW_CAP,
-            "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n");
+        int blob_len = snprintf(blob, EQSL_RAW_CAP, "%s", ROT_ARC_HEADER);
 
         int batch_n = 0;
         uint32_t idx = n;

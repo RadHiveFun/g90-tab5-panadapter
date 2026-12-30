@@ -5,8 +5,9 @@
  * it does not fit. */
 #include <stddef.h>
 #include <stdint.h>
+#include "../g90_identity.h"
 
-#define WSJTX_ID "QRP-Atlas"
+#define WSJTX_ID G90_PROGRAM_NAME
 
 size_t wsjtx_msg_heartbeat(uint8_t *buf, size_t cap, const char *version);
 size_t wsjtx_msg_status(uint8_t *buf, size_t cap, uint64_t dial_hz, const char *mode,

@@ -64,6 +64,9 @@ typedef struct {
 // by the device log's records, so it is a valid ADIF file by itself.
 extern const char ROT_ARC_HEADER[];
 
+// Refresh the program name in a NUL-terminated copy of a device header.
+void rot_export_header(char *line, size_t cap);
+
 // Parse the two fields out of a header line. Absent fields read as 0.
 void rot_hdr_parse(const char *line, size_t len, rot_hdr_t *h);
 // Format the device log's header line, '\n' included. Returns its length.

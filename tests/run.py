@@ -89,6 +89,29 @@ for file in ("net/psk_rx.c", "net/wspr_self.c", "net/wsprnet.c", "feat/self_spot
     assert "G90_SPOT_USER_AGENT" in (root/"main"/file).read_text(), file
 run("spot_identity", ["-Wall", "-Wextra", "-Werror", "tests/spot_identity.c", "main/feat/self_spot_msg.c"])
 
+# Use the same request formatting and LoTW identification as the device.
+def excerpt(name, start, end):
+    body = (root/"main"/name).read_text()
+    i = body.index(start)
+    return body[i:body.index(end, i)]
+
+(out/"qrz_agent.inc").write_text(
+    excerpt("net/qrz_coords.c", "static const char QRZ_URL", "#define QRZ_RX_BUF_SIZE") +
+    excerpt("net/qrz_coords.c", "    char url[sizeof QRZ_URL", "    if (!http_get"))
+(out/"hamqth_agent.inc").write_text(
+    excerpt("net/state_lookup.c", "        char url[160]", "        if (!http_get"))
+(out/"lotw_ident.inc").write_text(
+    excerpt("adif/lotw_upload.c", "        char ident[", "        // Tolerate a county"))
+for file in ("net/state_lookup.c", "net/qrz_coords.c"):
+    assert ".user_agent = G90_PRODUCT" in (root/"main"/file).read_text(), file
+for file in ("adif/eqsl_upload.c", "adif/adif_log.c", "net/webserver.c"):
+    assert "ROT_ARC_HEADER" in (root/"main"/file).read_text(), file
+for file in ("net/webserver.c", "adif/lotw_upload.c"):
+    assert "G90_TQ8_FILENAME" in (root/"main"/file).read_text(), file
+page = (root/"main/net/www/index.html").read_text()
+assert 'const program = "RadHive G90 Panadapter";' in page and 'PROGRAMID:" + program.length' in page
+run("program_identity", ["tests/program_identity.c", "main/feat/wsjtx_msg.c", "main/adif/lotw_tq8.c"])
+
 (out/"ota_idle.inc").write_text(
     Path("main/net/g90_ota_format.h").read_text().split("static bool g90_version")[0] +
     function("net/ota_update.c", "bool ota_radio_idle(void)") +
