@@ -2,6 +2,10 @@
 
 This firmware brings the spectrum display, waterfall and radio controls of [QRP-Atlas](https://github.com/SteffenLav/QRP-Atlas) (formerly QMX Panadapter) by Steffen Lav (OZ1LAV) to the M5Stack Tab5 with a Xiegu G90 or G90S. RadHive based this port on the Elecraft KX3 adaptation of upstream v2.4.0.
 
+> **Adapter board required.** To use the Tab5 as a panadapter with the Xiegu G90 or G90S, you need the RadHive G90 adapter board. It digitizes the radio’s I/Q signals and sends them over USB to the Tab5 for the live spectrum and waterfall displays.
+>
+> The board will go on sale at [elekitsorparts.com](https://elekitsorparts.com/).
+
 Copyright © 2026 Steffen Lav (OZ1LAV)  
 Copyright © 2026 RadHive (G90 and G90S modifications)
 
