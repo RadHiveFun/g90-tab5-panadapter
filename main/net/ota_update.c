@@ -1,5 +1,9 @@
-// Operator-initiated, signed LAN uploads only. The HTTP server runs handlers
-// serially on an internal stack. No URL fetch, release feed or automatic reboot.
+// One signed application writer for LAN uploads and confirmed GitHub pulls.
+#include "ota_internal.h"
+#include "display.h"
+#include "esp_system.h"
+#include "feat/psk31_tx.h"
+#include "feat/sstv_tx.h"
 #include "ota_update.h"
 #include "g90_ota_format.h"
 #include "g90_ota_key.h"
@@ -35,7 +39,11 @@
 static const char *TAG = "g90_ota";
 static atomic_int state, percent;
 static atomic_uint failures;
-static atomic_bool boot_ready;
+static atomic_bool boot_ready, github;
+// Only the serialized worker sees this pointer. Never saved across reset.
+static const esp_partition_t *staged;
+
+bool ota_update_from_github(void) { return github; }
 static portMUX_TYPE status_lock = portMUX_INITIALIZER_UNLOCKED;
 static char target[32];
 static const char *failure;
@@ -90,7 +98,7 @@ void ota_update_mark_valid(void)
         ESP_LOGI(TAG, "Confirmed first boot of %s", run->label);
     }
     boot_ready = true;
-    ESP_LOGI(TAG, "Signed local updates ready, running %s on %s",
+    ESP_LOGI(TAG, "Signed updates ready, running %s on %s",
              esp_app_get_description()->version, run->label);
 }
 
@@ -125,10 +133,11 @@ bool ota_update_local_request(httpd_req_t *req)
     return true;
 }
 
-static bool radio_idle(void)
+bool ota_radio_idle(void)
 {
     char other[32];
-    return !cat_radio_transmitting() && !rtty_tx_keyed() && voice_tx_sending() < 0 &&
+    return !cat_radio_transmitting() && !rtty_tx_keyed() && !sstv_tx_keyed() &&
+           !psk31_tx_keyed() && voice_tx_sending() < 0 &&
            !js8_ftx_active(NULL, NULL) &&
            ft8_tx_get_status(NULL, 0, NULL) == FT8_TX_IDLE &&
            !ft8_qso_is_busy(other, sizeof other) && !settings_get_wspr_tx_en() &&
@@ -137,7 +146,7 @@ static bool radio_idle(void)
 
 bool ota_update_restart_allowed(void)
 {
-    return ota_update_reboot_pending() && radio_idle();
+    return ota_update_reboot_pending() && !ota_update_from_github() && ota_radio_idle();
 }
 
 static bool signature_ok(const uint8_t *hdr, const uint8_t *prefix)
@@ -155,15 +164,32 @@ static bool signature_ok(const uint8_t *hdr, const uint8_t *prefix)
     return valid;
 }
 
-static bool receive_exact(httpd_req_t *req, uint8_t *dst, size_t n, int64_t deadline, bool signed_body)
+void ota_clear_failure(void)
+{
+    if (state == OTA_FAILED) {
+        github = false;
+        publish(OTA_IDLE, NULL, NULL);
+    }
+}
+
+typedef struct {
+    httpd_req_t *upload;
+    const g90_release_t *release;
+    esp_http_client_handle_t client;
+    mbedtls_sha256_context package;
+} ota_source_t;
+
+static bool receive_exact(ota_source_t *src, uint8_t *dst, size_t n, int64_t deadline, bool signed_body)
 {
     unsigned timeouts = 0;
     while (n) {
         if (esp_timer_get_time() > deadline) return false;
-        int got = httpd_req_recv(req, (char *)dst, n);
+        int got = src->upload ? httpd_req_recv(src->upload, (char *)dst, n)
+                              : esp_http_client_read(src->client, (char *)dst, n);
         // SDIO packet loss can delay retransmission past one 2 s read.
-        if (got == HTTPD_SOCK_ERR_TIMEOUT && signed_body && ++timeouts <= 2) continue;
+        if (src->upload && got == HTTPD_SOCK_ERR_TIMEOUT && signed_body && ++timeouts <= 2) continue;
         if (got <= 0) return false;
+        if (src->release && mbedtls_sha256_update(&src->package, dst, got)) return false;
         timeouts = 0;
         dst += got;
         n -= got;
@@ -171,13 +197,24 @@ static bool receive_exact(httpd_req_t *req, uint8_t *dst, size_t n, int64_t dead
     return true;
 }
 
-static const char *install(httpd_req_t *req, const esp_partition_t *slot, uint8_t *buf)
+static bool quiet_for_verify(void)
 {
-    const size_t size = req->content_len - OTA_ENVELOPE;
-    const int64_t header_deadline = esp_timer_get_time() + 5000000LL;
+    dsp_set_transfer_quiet(true);
+    for (int i = 0; i < 200; ++i) {
+        if (dsp_transfer_quiet_settled()) return true;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return false;
+}
+
+static const char *install(ota_source_t *src, const esp_partition_t *slot, uint8_t *buf)
+{
+    const g90_release_t *release = src->release;
+    const size_t size = (release ? release->size : src->upload->content_len) - OTA_ENVELOPE;
+    const int64_t header_deadline = esp_timer_get_time() + (release ? 30000000LL : 5000000LL);
     uint8_t hdr[OTA_ENVELOPE];
-    if (!receive_exact(req, hdr, sizeof hdr, header_deadline, false) ||
-        !receive_exact(req, buf, OTA_PREFIX, header_deadline, false)) return "Incomplete update header";
+    if (!receive_exact(src, hdr, sizeof hdr, header_deadline, false) ||
+        !receive_exact(src, buf, OTA_PREFIX, header_deadline, false)) return "Incomplete update header";
     const esp_app_desc_t *run = esp_app_get_description();
     const char *why = g90_manifest_check(hdr, buf, size, slot->size, run->version, run->app_elf_sha256);
     if (why) return why;
@@ -186,6 +223,10 @@ static const char *install(httpd_req_t *req, const esp_partition_t *slot, uint8_
     const int64_t deadline = esp_timer_get_time() + 900000000LL;
     char version[32];
     memcpy(version, buf + 48, sizeof version);
+    if (release && (strcmp(version, release->version) ||
+                    !g90_version_allowed(version, run->version, false)))
+        return "Signed version does not match the GitHub offer";
+    if (!ota_radio_idle()) return "Radio busy. Update cancelled";
     publish(OTA_RUNNING, NULL, version);
     ESP_LOGI(TAG, "Signed %s, %u bytes to %s", version, (unsigned)size, slot->label);
 
@@ -198,11 +239,11 @@ static const char *install(httpd_req_t *req, const esp_partition_t *slot, uint8_
     size_t buffered = OTA_PREFIX;
     for (size_t sent = 0; !why && sent < size;) {
         size_t n = size - sent > 4096 ? 4096 : size - sent;
-        if (!receive_exact(req, buf + buffered, n - buffered, deadline, true)) {
-            why = "Upload interrupted or timed out";
+        if (!receive_exact(src, buf + buffered, n - buffered, deadline, true)) {
+            why = "Transfer interrupted or timed out";
             break;
         }
-        if (cat_radio_transmitting()) {
+        if (!ota_radio_idle()) {
             why = "Radio transmission detected";
             break;
         }
@@ -219,20 +260,33 @@ static const char *install(httpd_req_t *req, const esp_partition_t *slot, uint8_
     if (!why && (mbedtls_sha256_finish(&sha, hash) || memcmp(hash, hdr + 12, sizeof hash)))
         why = "G90 firmware digest mismatch";
     mbedtls_sha256_free(&sha);
+    if (release) {
+        char extra;
+        if (!why && (esp_http_client_read(src->client, &extra, 1) != 0 ||
+                     !esp_http_client_is_complete_data_received(src->client) ||
+                     mbedtls_sha256_finish(&src->package, hash) ||
+                     memcmp(hash, release->sha256, sizeof hash)))
+            why = "GitHub package length or SHA-256 mismatch";
+        esp_http_client_cleanup(src->client);
+        src->client = NULL;
+    }
     if (why) {
         esp_ota_abort(handle);
         return why;
     }
 
     percent = 99;
-    dsp_set_transfer_quiet(true);
-    for (int i = 0; i < 200 && !dsp_transfer_quiet_settled(); ++i)
-        vTaskDelay(pdMS_TO_TICKS(10));
+    if (!quiet_for_verify() || !ota_radio_idle()) {
+        esp_ota_abort(handle);
+        dsp_set_transfer_quiet(false);
+        return "Receiver busy. Update cancelled";
+    }
     // Both IDF calls verify the app. Yield between the two flash scans.
     esp_err_t err = esp_ota_end(handle);
     vTaskDelay(pdMS_TO_TICKS(30));
     if (err != ESP_OK) why = "ESP-IDF rejected this application";
-    else if (!radio_idle()) why = "Radio busy. Update cancelled";
+    else if (!ota_radio_idle()) why = "Radio busy. Update cancelled";
+    else if (release) staged = slot;  // Boot selection requires a second native press.
     else if (esp_ota_set_boot_partition(slot) != ESP_OK) why = "Cannot select the verified app";
     dsp_set_transfer_quiet(false);
     if (why) return why;
@@ -251,7 +305,35 @@ static esp_err_t reject(httpd_req_t *req, const char *status, const char *reason
     return ESP_FAIL; // do not parse an unread request body as the next request
 }
 
-esp_err_t ota_update_upload(httpd_req_t *req)
+static const char *transfer(ota_source_t *src, const esp_partition_t *slot)
+{
+    net_quiet_hold();
+    webserver_ws_set_paused(true);
+    // Drain any diagnostic flush that started before the OTA hold. Do not
+    // hold the filesystem mutex while waiting for data from the network.
+    spiffs_guard_take();
+    spiffs_guard_give();
+    const char *why = NULL;
+    uint8_t *buf = heap_caps_malloc(4096, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!buf) why = "Insufficient memory for update";
+    else if (src->release) {
+        char url[224];
+        mbedtls_sha256_init(&src->package);
+        if (!g90_release_url(src->release->version, url, sizeof url) ||
+            mbedtls_sha256_starts(&src->package, 0) ||
+            !(src->client = ota_open_github(url, src->release->size)))
+            why = "Cannot open the tagged G90 download";
+        else why = install(src, slot, buf);
+        if (src->client) esp_http_client_cleanup(src->client);
+        mbedtls_sha256_free(&src->package);
+    } else why = install(src, slot, buf);
+    free(buf);
+    webserver_ws_set_paused(false);
+    net_quiet_release();
+    return why;
+}
+
+static esp_err_t upload_locked(httpd_req_t *req)
 {
     if (!ota_update_local_request(req))
         return reject(req, "403 Forbidden", "Open the Tab5 IP address on its local network");
@@ -263,26 +345,18 @@ esp_err_t ota_update_upload(httpd_req_t *req)
     if (req->content_len < OTA_ENVELOPE + OTA_PREFIX + 32 ||
         req->content_len - OTA_ENVELOPE > slot->size)
         return reject(req, "400 Bad Request", "Invalid G90 update size");
-    if (!radio_idle() || !audio_tx_hold_for_update())
+    if (!ota_radio_idle() || !audio_tx_hold_for_update())
         return reject(req, "409 Conflict", "Finish any transmission or QSO and turn WSPR TX off");
     // A scheduler can arm between the first check and the playback lock.
-    if (!radio_idle()) {
+    if (!ota_radio_idle()) {
         audio_tx_release_update();
         return reject(req, "409 Conflict", "Radio busy. Update cancelled");
     }
+    github = false;
     percent = 0;
     publish(OTA_RUNNING, NULL, NULL);
-    net_quiet_hold();
-    webserver_ws_set_paused(true);
-    // Drain any diagnostic flush that started before the OTA hold. Do not
-    // hold the filesystem mutex while waiting for data from the network.
-    spiffs_guard_take();
-    spiffs_guard_give();
-    uint8_t *buf = heap_caps_malloc(4096, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    const char *why = buf ? install(req, slot, buf) : "Insufficient memory for update";
-    free(buf);
-    webserver_ws_set_paused(false);
-    net_quiet_release();
+    ota_source_t src = { .upload = req };
+    const char *why = transfer(&src, slot);
     if (why) {
         ESP_LOGW(TAG, "Update refused: %s", why);
         publish(OTA_FAILED, why, NULL);
@@ -291,4 +365,64 @@ esp_err_t ota_update_upload(httpd_req_t *req)
     }
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, "{\"ok\":true,\"restart_required\":true}");
+}
+
+esp_err_t ota_update_upload(httpd_req_t *req)
+{
+    if (!ota_claim_local()) return reject(req, "409 Conflict", "Updater busy. Try again shortly");
+    esp_err_t result = upload_locked(req);
+    ota_release_job();
+    return result;
+}
+
+static const char *activate(const esp_partition_t *slot)
+{
+    net_quiet_hold();
+    webserver_ws_set_paused(true);
+    const char *why = "Receiver busy. Check again when idle";
+    if (quiet_for_verify() && ota_radio_idle()) {
+        why = "Could not select the verified G90 update";
+        if (esp_ota_set_boot_partition(slot) == ESP_OK) {
+            display_set_brightness(0);
+            vTaskDelay(pdMS_TO_TICKS(80));
+            esp_restart();
+        }
+    }
+    dsp_set_transfer_quiet(false);
+    webserver_ws_set_paused(false);
+    net_quiet_release();
+    return why;
+}
+
+void ota_run_github(const g90_release_t *release, bool installing)
+{
+    // Revalidate after queueing. Never take over a pending local upload.
+    char shown[32];
+    ota_update_get_target_version(shown, sizeof shown);
+    if (installing ? (state != OTA_DONE || !github || strcmp(shown, release->version))
+                   : state != OTA_IDLE) return;
+    const esp_partition_t *slot = esp_ota_get_next_update_partition(NULL);
+    const esp_partition_t *run = esp_ota_get_running_partition();
+    bool held = false;
+    const char *why;
+    github = true;
+    percent = installing ? 100 : 0;
+    publish(OTA_RUNNING, NULL, release->version);
+    if (!boot_ready || !slot || !run || run == slot || esp_ota_get_boot_partition() != run ||
+        release->size < OTA_ENVELOPE + OTA_PREFIX + 32 ||
+        release->size - OTA_ENVELOPE > slot->size || (installing && staged != slot))
+        why = "Update slot unavailable. Check again";
+    else if (!ota_radio_idle() || !(held = audio_tx_hold_for_update()) || !ota_radio_idle())
+        why = "Radio busy. Finish sending and check again";
+    else if (installing) why = activate(staged);
+    else {
+        ota_source_t src = { .release = release };
+        why = transfer(&src, slot);
+    }
+    if (held) audio_tx_release_update();
+    if (why) {
+        staged = NULL;
+        ESP_LOGW(TAG, "GitHub update stopped: %s", why);
+        publish(OTA_FAILED, why, NULL);
+    }
 }

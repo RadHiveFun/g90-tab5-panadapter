@@ -5,7 +5,7 @@
 #include <string.h>
 #include "link.h"
 typedef int esp_err_t;
-enum { ESP_OK, ESP_FAIL, ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_ARG, UAC_STREAM_TX };
+enum { ESP_OK, ESP_FAIL, ESP_ERR_INVALID_STATE, ESP_ERR_INVALID_ARG, ESP_ERR_NOT_SUPPORTED, UAC_STREAM_TX };
 #include "receiver.h"
 #include "cat.h"
 #include "audio.h"
@@ -117,6 +117,14 @@ static int uac_host_device_write(void *h,uint8_t *p,unsigned bytes,unsigned tick
 // Run actual protocol encoders with a virtual FreeRTOS clock. A good
 // link renews the three CAT timestamps and rechecks the real status parser.
 #include <stdlib.h>
+static bool media_priority;
+static int media_sessions;
+void webserver_tx_priority(bool on_air)
+{
+    assert(media_priority != on_air);
+    media_priority = on_air;
+    if (on_air) ++media_sessions;
+}
 #define ESP_PLATFORM 1
 #define CONFIG_UAC_NUM_PACKETS_PER_URB 40
 #define CONFIG_UAC_NUM_ISOC_URBS 3
@@ -270,5 +278,6 @@ int main(void) {
     arm();no_sense=true;assert(begin()!=ESP_OK);no_sense=false;idle();
     arm();assert(begin()==ESP_OK);disconnected=true;tx_disconnect();idle();
     assert(!audio_tx_ready() && !audio_tx_claim_playback());
+    assert(media_sessions && !media_priority);
     puts("PASS  simulated G90 ACC TX, initial inhibit, claim, guard, gain, STOP, sense, lost ACK, stale CAT, stalled PCM, write error and detach");
 }

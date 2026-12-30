@@ -27,13 +27,29 @@ def files(tree):
     paths.update(p for p in inputs if (tree/p).is_file())
     return paths - {"main/net/www/FORGE-LICENSE.txt"}
 
-upstream = set(git("ls-tree", "-r", "--name-only", tag, "--", *folders, *inputs))
+# Compare working files directly to the tag. A local integration may have
+# new untracked assets that "git diff <tag>" reports as deleted.
+blobs = {}
+for line in git("ls-tree", "-r", tag, "--", *folders, *inputs):
+    meta, name = line.split("\t", 1)
+    blobs[name] = meta.split()[2]
+upstream = set(blobs)
 old, new = files(kx3), files(root)
 assert old and new == old, new ^ old
 assert old == upstream | {"main/ui/kx3_settings_modal." + x for x in "ch"}, old ^ upstream
-differences = git("diff", "--name-only", tag, "--", *folders, *inputs)
+def same_as_upstream(tree):
+    paths = sorted(upstream)
+    ids = subprocess.check_output(["git", "hash-object", "--no-filters", "--stdin-paths"],
+            input="\n".join(paths)+"\n", text=True, cwd=tree).splitlines()
+    assert len(ids) == len(paths)
+    return {name for name, oid in zip(paths, ids) if blobs[name] == oid}
+
+shared = same_as_upstream(kx3)
+differences = sorted(upstream - shared)
 print("Upstream", tag, git("rev-parse", tag + "^{commit}")[0], len(upstream), "files")
 print("KX3 working tree based on", git("rev-parse", "HEAD")[0], len(old), "files")
+print("Byte-identical across all three", len(shared & same_as_upstream(root)))
+print("KX3-only paths", sorted(old - upstream))
 print("Existing upstream to KX3 differences", len(differences))
 for path in differences:
     print(" ", path)
@@ -41,20 +57,16 @@ assert not set(differences).intersection(inputs)
 assert not any(p.startswith("main/keyboard/") for p in differences)
 assert set(inputs) <= upstream
 allowed = {"main/" + p for p in [
-    "ui/ui.c", "ui/ui.h", "ui/cw_screen_view.c", "ui/rtty_screen_view.c", "ui/ft8_screen_view.c", "ui/wspr_screen_view.c",
+    "ui/help_topics.c", "ui/band_hop_picker.c", "ui/audio_modal.c", "ui/ui.c", "ui/ui.h", "ui/cw_screen_view.c", "ui/rtty_screen_view.c", "ui/ft8_screen_view.c", "ui/wspr_screen_view.c",
     "ui/kx3_settings_modal.c", "ui/kx3_settings_modal.h", "ui/ota_modal.c",
     "display/display.c", "render/render.c", "net/www/index.html"
 ]}
 changed = {p for p in old if (root/p).read_bytes() != (kx3/p).read_bytes()}
-# KX3 r3's native updater announces its own feed and reserves physical taps
-# during its confirmation dialog. G90 keeps the upstream reader and touch code.
-for path, marker in {"main/ui/reader_view.c": "KX3 %s available",
-                     "main/ui/virtual_touch.c": "virtual_touch_set_local_only",
-                     "main/ui/virtual_touch.h": "virtual_touch_set_local_only"}.items():
-    if path in changed:
-        assert marker in (kx3/path).read_text()
-        assert (root/path).read_text().splitlines() == git("show", tag + ":" + path)
-        allowed.add(path)
+# Same reader banner and virtual touch gate as KX3. G90 tags can be longer.
+reader = "main/ui/reader_view.c"
+assert (root/reader).read_text() == (kx3/reader).read_text().replace(
+    "KX3 %s available", "G90 %s available").replace("ver[24]", "ver[32]")
+allowed.add(reader)
 # The published KX3 r2 README adds a pointer to the bundled license.
 # Keep the embedded Forge asset and every web control in the comparison.
 notice = "main/net/www/FORGE-README.txt"
@@ -64,6 +76,10 @@ if notice in changed:
     assert (root / "main/net/www/FORGE-LICENSE.txt").is_file()
     allowed.add(notice)
     print("KX3 Forge documentation adds a license reference")
+# Only the radio names differ in the help headings and CAT wait prompt.
+for filename in ("main/ui/help_topics.c", "main/ui/band_hop_picker.c"):
+    assert (kx3/filename).read_text().replace("KX3 settings", "G90 settings").replace(
+        '"KX3 CW"', '"G90 CW"').replace("the KX3 CAT bridge", "the G90 CAT bridge") == (root/filename).read_text()
 print("KX3 to G90 differences", len(changed))
 for path in sorted(changed):
     print(" ", path)
@@ -84,10 +100,6 @@ print("PASS  shortcut action table and default assignments identical across all 
 # The G90 read-only BW exception removes exactly the KX3 preset popup, the
 # label's click handler and its web equivalents. Keep the other checks strict.
 def shared_controls(path, source):
-    if path == "main/ui/ota_modal.c" and "virtual_touch_set_local_only" in source:
-        pressed = "lv_obj_add_event_cb(s_ok_btn, ok_btn_cb, LV_EVENT_PRESSED, NULL);"
-        assert source.count(pressed) == 1
-        source = source.replace(pressed, "")
     if path == "main/ui/ui.c":
         start = source.index("static void bw_popup_open(void)\n{")
         stop = source.index("static void bw_label_clicked_cb(lv_event_t *e)\n{", start)
@@ -137,12 +149,57 @@ ota = (root/"main/ui/ota_modal.c").read_text()
 assert "ota_update_restart_allowed()" in ota and "ota_update_start(" not in ota
 assert 'xhr.open("POST", "/api/ota")' in page and 'picker.accept = ".g90"' in page
 assert '"ota_install"' not in page and 'action: "ota_reboot"' in page
-print("G90 updates use the existing web version label and the restart modal")
-if "virtual_touch_set_local_only" in (kx3/"main/ui/ota_modal.c").read_text():
-    print("KX3-specific OTA press check excluded from shared event count")
+assert all(x in ota for x in ("virtual_touch_set_local_only(true)", "g90_ota_download(pressed_version",
+                               "g90_ota_install(pressed_version", "Download now", "Install & restart"))
+assert "ota_github" in page and "install on Tab5" in page
+print("PASS  native GitHub confirmations, physical press check and signed local update control")
 inventory("LVGL event registrations", native, r"\blv_obj_add_event_cb\s*\(.*?\)\s*;")
 inventory("widget creation sites", native, r"\b(?:lv_\w+_create|mk_btn)\s*\(")
 inventory("browser element IDs", web, r"""\bid=["'][^"']*["']""")
 inventory("browser event listeners", web, r"\.addEventListener\s*\([^,]*,\s*[^\n]*")
 inventory("browser inline handlers", web, r"""\bon\w+\s*=\s*(?:"[^"]*"|'[^']*')""")
+# The v2.5.1 picker has a single native and browser destination per mode.
+def section(text, start, stop):
+    i = text.index(start)
+    return text[i:text.index(stop, i+len(start))]
+
+def board(text):
+    return section(text, "static const ld_mode_t LD_MODES", "\n};")
+
+reference = (kx3/"main/ui/ui.c").read_text()
+assert board(ui) == board(reference) == board("\n".join(git("show", tag + ":main/ui/ui.c")))
+# Keep WSPR visible even on a diagnostic G90 built without playback.
+assert "#define TAB5_WSPR_CONTROLS 1" in (root/"main/kx3_port.h").read_text()
+assert "#define KX3_PORT_WSPR_TX_ENABLED KX3_PORT_RECEIVE_ONLY" in (kx3/"main/kx3_port.h").read_text()
+assert "#define KX3_PORT_RECEIVE_ONLY 1" in (kx3/"main/kx3_port.h").read_text()
+for start, stop in (("static bool ld_mode_offered(int m)", "\nstatic void left_drawer_open(void)"),
+                    ("static bool drawer_section_supported(int id)", "\n}")):
+    assert section(ui, start, stop).replace('"G90 Panadapter"', '"KX3 Panadapter"').replace(
+        "#if !TAB5_WSPR_CONTROLS", "#if !KX3_PORT_WSPR_TX_ENABLED") == section(reference, start, stop)
+destinations = re.findall(r"\[LD_M_(\w+)\].*?LD_DEST\(([^)]+)\)", board(ui))
+web_board = next(line for line in page.splitlines() if 'id="mode-board"' in line)
+screens = re.findall(r'data-screen="([^"]+)"', web_board)
+assert len(destinations) == len(set(screens)) == len(screens) == 12
+assert screens == ["panadapter" if name == "PAN" else name.lower() for name, route in destinations]
+server = (root/"main/net/webserver.c").read_text()
+assert all(f'!strcmp(scr, "{name}")' in server for name in screens)
+for path, start, stop in (("main/net/www/index.html", "function modeBoardOpen()", "/* TXCQ slot parity"),
+                         ("main/net/webserver.c", '} else if (action && strcmp(action, "set_screen")', '} else if (action &&')):
+    assert section((root/path).read_text(), start, stop) == section((kx3/path).read_text(), start, stop)
+assert '"ota_autodl"' in section(page, "const KX3_HIDDEN_SETTINGS", "function kx3SettingHidden")
+assert "kx3_settings_modal_show();" in section(ui, "static void smeter_tap_cb(lv_event_t *e)", "\n}")
+assert "s_bp_tap_guarded" in ui and "update_line_hit((int)p.x)" in ui
+audio = (root/"main/ui/audio_modal.c").read_text()
+for marker in ("G90 sound-card adapter (USB)", "cat_g90_set_rf_gain_raw(raw)", "cat_kx3_set_af_gain_raw(raw)",
+               "k.rf_gain_raw != CAT_KX3_UNKNOWN", "k.af_gain_raw != CAT_KX3_UNKNOWN"):
+    assert marker in audio
+print("PASS  12 mode routes, picker rendering, drawer support, audio bindings and radio settings entry")
+def browser_functions(source):
+    return set(re.findall(r"^(?:async )?function (\w+)\(", source, re.M))
+
+peer = browser_functions((kx3/"main/net/www/index.html").read_text())
+ours = browser_functions(page)
+assert peer - ours == {"buildBwDropdown", "bwPillClick", "forceUpdateCheck"}
+assert not ours - peer
+print("PASS ", len(ours), "named browser functions shared with KX3 after BW and OTA exceptions")
 print("Source comparison only. Preprocessor paths, pixels and live behavior require device checks.")

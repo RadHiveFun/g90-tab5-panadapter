@@ -50,9 +50,9 @@ static void produce(unsigned start, unsigned count)
 static void capture(float **pages, unsigned filled)
 {
     s_pre_head = FT8_PRE_CAP - 33001;
-    unsigned n = 50001;
+    unsigned n = 70001;
     produce(0, n);  /* Backfill straddles both a page boundary and ring wrap. */
-    assert(dsp_ft8_capture_begin_pages(pages, CAP_PAGE_SAMPLES, CAP_SAMPLES, n) == ESP_OK);
+    assert(dsp_ft8_capture_begin_seg(pages, CAP_SEG_SHIFT, CAP_SAMPLES, n) == ESP_OK);
     while (n < filled) {
         unsigned add = filled - n;
         if (add > 70003) add = 70003;
@@ -62,7 +62,7 @@ static void capture(float **pages, unsigned filled)
     }
     assert(dsp_ft8_capture_finish(0) == ESP_OK);
     for (unsigned i = 0; i < CAP_SAMPLES; ++i)
-        assert(capture_sample(pages, i) == (i < filled ? sample(i) : 0.f));
+        assert(CAP_AT(pages, i) == (i < filled ? sample(i) : 0.f));
 }
 
 int main(void)
@@ -75,20 +75,21 @@ int main(void)
     s_ft8_pre = malloc(FT8_PRE_CAP * sizeof(float));
     for (int visit = 0; visit < 2; ++visit) {
         memcpy(holes, layout, sizeof(layout));
-        float *pages[CAP_PAGES] = {0};
+        float **pages = s_cap;
         fail_at = allocations + 12;
-        assert(!reserve_rx_buffers(pages) && pages[0]);
+        assert(!rx_buffers_alloc() && pages[0]);
+        assert(dsp_ft8_capture_begin_seg(pages, CAP_SEG_SHIFT, CAP_SAMPLES, 0) == ESP_ERR_INVALID_ARG);
         if (visit) {
             float *first = pages[0];
-            assert(reserve_rx_buffers(pages) && pages[0] == first);
+            assert(rx_buffers_alloc() && pages[0] == first);
             capture(pages, CAP_SAMPLES);
-            capture(pages, CAP_SAMPLES - CAP_PAGE_SAMPLES - 51);
-            assert(dsp_ft8_capture_begin_pages(pages, CAP_PAGE_SAMPLES, CAP_SAMPLES, 200) == ESP_OK);
+            capture(pages, CAP_SAMPLES - CAP_SEG_LEN - 51);
+            assert(dsp_ft8_capture_begin_seg(pages, CAP_SEG_SHIFT, CAP_SAMPLES, 200) == ESP_OK);
             produce(0, 300);
             ++epoch;
             assert(dsp_ft8_capture_finish(0) == ESP_ERR_TIMEOUT);
         }
-        free_capture_pages(pages);
+        cap_free();
         free(s_pcm[0]);
         s_pcm[0] = NULL;
         wspr_decode_scratch_deinit();

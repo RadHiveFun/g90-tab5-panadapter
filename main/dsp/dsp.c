@@ -37,6 +37,7 @@
 #include "util/kx3_tx_quiet.h"
 #endif
 #include "iq_balance.h"
+#include "ssb_image.h"
 #include "spur_map.h"
 #include "kx3_spur_filter.h"
 
@@ -413,8 +414,11 @@ static void time_base_check(int64_t now)
     }
 }
 
-static float *const *s_ft8_pages;
-static uint32_t s_ft8_page_samples;
+static float *s_ft8_dst    = NULL;
+/* A segmented destination (WSPR): segments of 2^s_ft8_seg_shift floats. NULL
+ * when the destination is the one contiguous s_ft8_dst. */
+static float *const *s_ft8_seg = NULL;
+static unsigned      s_ft8_seg_shift = 0;
 static volatile int s_ft8_idx    = 0;   // decimated samples copied into dst so far
 static int    s_ft8_target = 0;
 static volatile bool s_ft8_active = false;
@@ -444,6 +448,12 @@ bool dsp_transfer_quiet_settled(void) { return s_xfer_quiet && s_xfer_quiet_sett
 
 static float s_ft8_mix_buf[DSP_FFT_SIZE];
 static float s_ft8_dec_buf[DSP_FFT_SIZE / 4];
+/* The Q half of the capture, and the filter that uses it to remove everything
+ * below the dial. See ssb_image.h for why the real part alone is not enough. */
+static float       s_ft8_dec_q[DSP_FFT_SIZE / 4];
+static float       s_ft8_fir_delay_q[31];
+static fir_f32_t   s_ft8_fir_q;
+static ssb_image_t s_ft8_img;
 // Debug instrumentation: once-per-second log of FT8 branch activity.
 static uint32_t s_ft8_iter_count = 0;
 static uint32_t s_ft8_total_n_out = 0;
@@ -477,35 +487,40 @@ static void ft8_tx_drain_window(void)
 // and progress() drains newly-produced samples into dst, so the window is
 // anchored to the UTC boundary rather than to when ft8_task woke to arm.
 
-// The producer ring and the capture pages can wrap at different offsets.
-// A NULL source pads the end of the window using the same page boundaries.
-static void ft8_write_samples(uint32_t offset, const float *src, uint32_t n)
+// Write n floats at sample dst_off of the armed destination, or zeros when src
+// is NULL. The only place that knows whether the destination is segmented.
+static void ft8_dst_put(uint32_t dst_off, const float *src, uint32_t n)
 {
-    while (n) {
-        uint32_t pos = offset % s_ft8_page_samples;
-        uint32_t count = s_ft8_page_samples - pos;
-        if (count > n) count = n;
-        float *dst = s_ft8_pages[offset / s_ft8_page_samples] + pos;
-        if (src) {
-            memcpy(dst, src, count * sizeof(float));
-            src += count;
+    while (n > 0) {
+        float   *d;
+        uint32_t take = n;
+        if (s_ft8_seg) {
+            const uint32_t len = 1u << s_ft8_seg_shift;
+            const uint32_t at  = dst_off & (len - 1u);
+            if (take > len - at) take = len - at;
+            d = s_ft8_seg[dst_off >> s_ft8_seg_shift] + at;
         } else {
-            memset(dst, 0, count * sizeof(float));
+            d = &s_ft8_dst[dst_off];
         }
-        offset += count;
-        n -= count;
+        if (src) { memcpy(d, src, take * sizeof(float)); src += take; }
+        else       memset(d, 0, take * sizeof(float));
+        dst_off += take;
+        n       -= take;
     }
 }
 
+// Copy `n` decimated samples starting at absolute ring position `from_abs` into
+// s_ft8_dst[dst_off ..], handling the ring wrap.
 static void ft8_ring_copy_to_dst(uint32_t from_abs, uint32_t n, uint32_t dst_off)
 {
     uint32_t rpos  = from_abs % FT8_PRE_CAP;
     uint32_t first = FT8_PRE_CAP - rpos;
     if (first > n) first = n;
-    ft8_write_samples(dst_off, &s_ft8_pre[rpos], first);
-    if (n > first)
-        ft8_write_samples(dst_off + first, s_ft8_pre, n - first);
+    ft8_dst_put(dst_off, &s_ft8_pre[rpos], first);
+    if (n > first) ft8_dst_put(dst_off + first, &s_ft8_pre[0], n - first);
 }
+
+static esp_err_t ft8_capture_arm(uint32_t target_samples, uint32_t backfill_samples);
 
 // Arm capture. dst MUST point to >= target_samples floats in PSRAM and stay
 // valid until finish() returns. backfill_samples = how many decimated samples
@@ -514,21 +529,28 @@ static void ft8_ring_copy_to_dst(uint32_t from_abs, uint32_t n, uint32_t dst_off
 esp_err_t dsp_ft8_capture_begin(float *dst, uint32_t target_samples,
                                 uint32_t backfill_samples)
 {
-    static float *single;
     if (!dst || !target_samples || !s_ft8_pre) return ESP_ERR_INVALID_ARG;
-    single = dst;
-    return dsp_ft8_capture_begin_pages(&single, target_samples, target_samples, backfill_samples);
+    s_ft8_seg = NULL;
+    s_ft8_dst = dst;
+    return ft8_capture_arm(target_samples, backfill_samples);
 }
 
-esp_err_t dsp_ft8_capture_begin_pages(float *const *pages, uint32_t page_samples,
-                                      uint32_t target_samples, uint32_t backfill_samples)
+esp_err_t dsp_ft8_capture_begin_seg(float *const *seg, unsigned seg_shift,
+                                    uint32_t target_samples,
+                                    uint32_t backfill_samples)
 {
-    if (!pages || !page_samples || !target_samples || !s_ft8_pre) return ESP_ERR_INVALID_ARG;
-    for (uint32_t i = 0; i <= (target_samples - 1) / page_samples; ++i)
-        if (!pages[i]) return ESP_ERR_INVALID_ARG;
+    if (!seg || !target_samples || seg_shift >= 32 || !s_ft8_pre) return ESP_ERR_INVALID_ARG;
+    for (uint32_t i = 0; i <= ((target_samples - 1) >> seg_shift); ++i)
+        if (!seg[i]) return ESP_ERR_INVALID_ARG;
+    s_ft8_dst       = seg[0];      /* only tested for NULL while s_ft8_seg is set */
+    s_ft8_seg       = seg;
+    s_ft8_seg_shift = seg_shift;
+    return ft8_capture_arm(target_samples, backfill_samples);
+}
+
+static esp_err_t ft8_capture_arm(uint32_t target_samples, uint32_t backfill_samples)
+{
     s_capture_epoch = audio_g90_epoch();
-    s_ft8_pages = pages;
-    s_ft8_page_samples = page_samples;
     s_ft8_target = (int)target_samples;
 
     __sync_synchronize();
@@ -590,7 +612,7 @@ esp_err_t dsp_ft8_capture_begin_pages(float *const *pages, uint32_t page_samples
 // capture (consumer) task only.
 int dsp_ft8_capture_progress(void)
 {
-    if (!s_ft8_pages || s_capture_epoch != audio_g90_epoch()) return 0;
+    if (!s_ft8_dst || s_capture_epoch != audio_g90_epoch()) return 0;
     __sync_synchronize();
     uint32_t head  = s_pre_head;
     uint32_t avail = head - s_cap_read_head;       // unsigned delta — wrap-safe
@@ -624,14 +646,14 @@ esp_err_t dsp_ft8_capture_finish(uint32_t timeout_ms)
 
     int got = s_ft8_idx;
     if (s_capture_epoch != audio_g90_epoch() || got <= 0 || s_pre_head == s_cap_begin_head) {
-        s_ft8_pages = NULL;
+        s_ft8_dst = NULL;
         ESP_LOGW(TAG, "FT8 capture: no new audio this slot");
         return ESP_ERR_TIMEOUT;     // genuine audio failure — skip decode
     }
     if (got < s_ft8_target) {
-        ft8_write_samples(got, NULL, s_ft8_target - got);
+        ft8_dst_put((uint32_t)got, NULL, (uint32_t)(s_ft8_target - got));
     }
-    s_ft8_pages = NULL;
+    s_ft8_dst = NULL;
     ESP_LOGD(TAG, "FT8 capture: %d/%d samples (padded tail)", got, s_ft8_target);
     return ESP_OK;
 }
@@ -708,7 +730,18 @@ esp_err_t dsp_init(void)
     dsp_build_window(s_window_type);
     ESP_LOGI(TAG, "Analysis window computed (type %u)", (unsigned)s_window_type);
 
-    esp_err_t err = dsps_fft2r_init_fc32(NULL, DSP_FFT_SIZE);
+    /* The twiddle table is read on every butterfly, so it is asked for by name.
+     * With NULL esp-dsp takes it from plain malloc(), and that goes to PSRAM
+     * now (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0, see sdkconfig.defaults). */
+    static float *s_fft_table;
+    if (!s_fft_table)
+        s_fft_table = heap_caps_aligned_alloc(16, DSP_FFT_SIZE * sizeof(float),
+                                              MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!s_fft_table) {
+        ESP_LOGE(TAG, "Failed to allocate the FFT table");
+        return ESP_ERR_NO_MEM;
+    }
+    esp_err_t err = dsps_fft2r_init_fc32(s_fft_table, DSP_FFT_SIZE);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "dsps_fft2r_init_fc32 failed: 0x%x (%s)",
                  err, esp_err_to_name(err));
@@ -1450,6 +1483,10 @@ static void fft_task(void *arg)
                 memset(s_ft8_fir_delay, 0, sizeof(s_ft8_fir_delay));
                 dsps_fird_init_f32(&s_ft8_fir, (float *)s_ft8_lpf_taps,
                                    s_ft8_fir_delay, 31, 4);
+                memset(s_ft8_fir_delay_q, 0, sizeof(s_ft8_fir_delay_q));
+                dsps_fird_init_f32(&s_ft8_fir_q, (float *)s_ft8_lpf_taps,
+                                   s_ft8_fir_delay_q, 31, 4);
+                ssb_image_reset(&s_ft8_img);
                 s_pre_head       = 0;
                 s_cap_read_head  = 0;
                 s_ft8_in_mode    = true;
@@ -1485,6 +1522,7 @@ static void fft_task(void *arg)
              * The QMX puts the signal of interest at +12 kHz in its IQ
              * stream, so the loop below multiplies by e^-j*2pi*fs/4 and
              * takes the real part - the {+I,+Q,-I,-Q} pattern - landing it
+             * (the imaginary part follows below, to remove the lower sideband)
              * at DC before the /4 decimation to a real 12 kHz baseband.
              *
              * The 3.5 mm jack delivers audio that is ALREADY at baseband.
@@ -1512,6 +1550,20 @@ static void fft_task(void *arg)
             // NB: dsps_fird_f32's `len` is OUTPUT length: 256 out from 1024 in.
             int n_out = dsps_fird_f32(&s_ft8_fir, s_ft8_mix_buf,
                                       s_ft8_dec_buf, DSP_FFT_SIZE / 4);
+            if (!s_src_is_real) {
+                /* The imaginary part of the same mix, into the same buffer: the
+                 * I half is already decimated. */
+                for (int i = 0; i < DSP_FFT_SIZE; i += 4) {
+                    s_ft8_mix_buf[i + 0] =  (float)samples[2*(i+0) + 1];  // +Q
+                    s_ft8_mix_buf[i + 1] = -(float)samples[2*(i+1)];      // -I
+                    s_ft8_mix_buf[i + 2] = -(float)samples[2*(i+2) + 1];  // -Q
+                    s_ft8_mix_buf[i + 3] =  (float)samples[2*(i+3)];      // +I
+                }
+                int n_q = dsps_fird_f32(&s_ft8_fir_q, s_ft8_mix_buf,
+                                        s_ft8_dec_q, DSP_FFT_SIZE / 4);
+                if (n_q == n_out && n_out > 0)
+                    ssb_image_process(&s_ft8_img, s_ft8_dec_buf, s_ft8_dec_q, n_out);
+            }
             if (n_out > 0 && s_ft8_pre) {
                 uint32_t pos   = s_pre_head % FT8_PRE_CAP;
                 uint32_t first = FT8_PRE_CAP - pos;

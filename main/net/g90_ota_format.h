@@ -38,7 +38,7 @@ static bool g90_version_allowed(const char *candidate, const char *running, bool
     return same_elf; // Allow reinstallation of this exact build for recovery.
 }
 
-static const char *g90_manifest_check(const uint8_t *hdr, const uint8_t *app,
+static inline const char *g90_manifest_check(const uint8_t *hdr, const uint8_t *app,
                                      size_t size, size_t capacity,
                                      const char *running, const uint8_t *elf)
 {

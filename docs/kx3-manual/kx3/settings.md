@@ -1,49 +1,33 @@
-# KX3 settings and audio
+# G90 settings and audio
 
 ## Radio controls
 
-Tap the S-meter or open KX3 settings for the supported radio controls:
-AF/RF gain, preamp, attenuator, AGC, noise blanker and the available receive
-controls. These use KX3 CAT commands and ranges. RF gain is not transmit
-RF-power control; set output power on the radio.
-
-The CW page provides keyer speed and sidetone volume. Break-in/QSK timing
-remains a radio-side setting. QMX absolute/relative monitor settings and
-QMX keyer profiles are not offered.
+Tap the S-meter or open **G90 settings** in the drawer. AF and RF gain, preamp, attenuator, AGC, noise blanker and RIT use the G90 CAT link. A dash means no current reading. Adjust bandwidth on the radio. Hold the gray BW readout to tune the dial to a signal.
 
 ## Audio source and listening
 
-Select **KX3 sound-card adapter (USB)** for the adapter's 48 kHz stereo I/Q
-stream. The source label is shared between Tab5 and browser. Receive-audio
-enable and listening volume control what you hear; they are separate from
-the transmitter's drive level and from the spectrum presets.
+Open **Input** and select **G90 sound-card adapter (USB)** for 48 kHz stereo I/Q and CAT. Saving a different source restarts the Tab5. Line input uses the Tab5 jack without the USB radio link.
+
+The listening controls include speaker volume and the radio's AF and RF gain. Release a radio slider to request the change. The radio can round to an available step. Check the returned percentage. **Sound** adjusts the local audio processing. Set RF output power on the radio.
 
 ## TX level
 
-The TX-level control sets the adapter's audio drive from **-37 to -12 dB**.
-It starts at **-18 dB after a restart**; the selected level is not saved across
-restarts. Changes are refused during transmission. Check drive and output
-on the KX3 using an appropriate load before operating. Set RF power on the
-radio; the audio-drive value is not a wattage setting.
+J11 ACC carries transmit audio and PTT. Check LINE input, simplex operation, split off, RIT/XIT off, VOX off and suitable power and load on the radio. The Tab5 cannot verify all these settings.
+
+TX starts off. Tap **TX OFF** to enable Tab5 audio. This alone leaves the radio in receive. The first level is -33 dB. Adjust in 1 dB steps up to -20 dB and check ALC. Tap **TX ON** to disable audio and request PTT release. Enabling again recalls the last level on this connection. The plus button from Off starts at -33 dB. Restart, USB loss, CAT expiry or a guard fault clears recall.
 
 ## RX spur filter
 
-The KX3 settings provide **RX spur filter ON/OFF**. Its selection is saved.
-It suppresses the targeted near-centre artifact in the I/Q processing path.
-Signals in that narrow affected region can also be attenuated; signals far
-away are not its target. Compare ON/OFF when investigating a weak signal.
-It is not a general cure for a wide comb caused by USB or ground coupling.
+The KX3 spur correction is bypassed on G90. Check the I/Q cable, power supply and USB connections if unwanted lines appear.
 
 ## Display customization
 
-The drawer has Basic and Advanced layouts. Its browser customization table
-lets you choose which sections appear in each. Spectrum presets are available
-in Advanced by default. Saved choices are retained during this update.
-See [Spectrum and tuning](kx3/panadapter.md) for the preset values.
+Use the browser drawer table to customize the Tab5 layouts. See [Spectrum and tuning](kx3/panadapter.md) for presets.
 
 ## Firmware updates
 
-Automatic upstream QMX updates are disabled because those images do not
-contain this KX3 adapter and CAT integration. Install only a compatible KX3
-build through the Tab5 programming USB. Settings and firmware backups belong
-to the update procedure; the sound-card adapter is a separate device.
+Finish sending and turn WSPR TX off. Leave the radio receiving and keep power connected. Updates apply only to the Tab5.
+
+From G90.28, tap the version on the Tab5 to check GitHub. Choose **Download now** to fetch and verify the signed G90 package. Choose **Install & restart** on the Tab5 to switch to it. Dismiss to wait. Powering off before the second confirmation discards the pending GitHub update.
+
+For a signed file on your computer, open the Tab5 web page at its numeric IP address. Select the version label and choose the .g90 file. A verified local upload is already selected for the next boot. Confirm the restart separately.

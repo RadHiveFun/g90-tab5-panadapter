@@ -51,7 +51,9 @@ output = set("""stream_tx_pump stream_tx_xfer_done uac_host_device_write
 tx = "#define CONFIG_G90_TX 1" in config
 assert "#define CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE 1" in config
 required.update("""esp_ota_begin esp_ota_write esp_ota_end esp_ota_abort esp_ota_set_boot_partition
-    esp_ota_mark_app_valid_cancel_rollback ota_update_upload mbedtls_pk_verify""".split())
+    esp_ota_mark_app_valid_cancel_rollback ota_update_upload mbedtls_pk_verify
+    update_check_start g90_release_parse g90_release_url g90_ota_download g90_ota_install
+    virtual_touch_set_local_only ota_run_github""".split())
 excluded = set("""ota_update_start
     try_open_qmx dsps_fird_f32_arp4 dsps_fir_f32_arp4 dsps_fft2r_fc32_arp4_""".split())
 if tx:
@@ -62,9 +64,14 @@ if tx:
                               "rtty_tx_send", "wspr_tx_arm", "js8_ftx_start", "audio_tx_unavailable_reason"})
 else:
     excluded.update(output)
+required.update({"audio_modal_show_tab", "drawer_icon_input", "drawer_icon_audio",
+                 "g_mode_art_ft8", "g_mode_art_sstv", "g_mode_art_wefax", "g_splash_img",
+                 "js8_chat_copy", "dsp_ft8_capture_begin_seg", "g90_cw_process"})
+excluded.update({"qdx_cw_tx_push", "qdx_usb_tx_play_segments", "qdx_usb_tx_play_fsk",
+                 "cat_qdx_key_down", "kx3_ota_start", "kx3_release_check"})
 assert not required - symbols, required - symbols
 assert not symbols & excluded, symbols & excluded
-print("PASS  RX and tuning, signed local OTA and rollback support, legacy probes absent,",
+print("PASS  RX and tuning, signed local and GitHub OTA with rollback support, legacy probes absent,",
       "operator PCM, media registration, SSTV, PSK/Olivia, voice and band guard present"
       if tx else "playback and unmute absent")
 config = (build / "config/sdkconfig.h").read_text()
@@ -87,6 +94,13 @@ for engine in ("AES", "GCM", "SHA"):
     option = "CONFIG_MBEDTLS_HARDWARE_" + engine
     assert f"# {option} is not set" in defaults
     assert f"#define {option} " not in config
+for option in ("SPIRAM_MALLOC_ALWAYSINTERNAL=0", "HEAP_PLACE_FUNCTION_INTO_FLASH=y",
+               "RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y", "RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y",
+               "ESP_HOSTED_SDIO_OPTIMIZATION_RX_NONE=y"):
+    assert "CONFIG_" + option in defaults, option
+    name, value = option.split("=")
+    assert f"#define CONFIG_{name} {1 if value == 'y' else value}\n" in config, option
+print("PASS  Atlas mode artwork, drawer, JS8, segmented WSPR, PSRAM and Hosted SDIO configuration")
 print("PASS  KX3 TLS settings, external RAM with software AES, GCM and SHA")
 for flag in ("receive only", "passive", "ACC diagnostic"):
     overrides = build / "tmp/verify_options.h"
@@ -94,7 +108,7 @@ for flag in ("receive only", "passive", "ACC diagnostic"):
                          ('' if flag == 'receive only' else '#undef CONFIG_G90_RADIO_CONTROL\n') +
                          ('#define CONFIG_G90_ACC_CHECK 1\n' if flag == "ACC diagnostic" else ''))
     for name in ("main.c", "cat/civ.c", "usb/receiver.c", "cat/cat.c", "audio/audio.c", "audio/g90_tx.c",
-                 "audio/kx3_media.c", "feat/sstv_tx.c", "feat/psk31_tx.c", "feat/voice_tx.c",
+                 "audio/kx3_media.c", "ui/audio_modal.c", "feat/sstv_tx.c", "feat/psk31_tx.c", "feat/voice_tx.c",
                  "ft8_tx.c", "wspr_tx.c", "rtty_tx.c", "net/webserver.c", "net/ota_update.c", "ui/ota_modal.c", "ui/kx3_settings_modal.c",
                  "ui/ui.c", "ui/ft8_screen_view.c", "ui/wspr_screen_view.c"):
         entry = units[Path(name)]

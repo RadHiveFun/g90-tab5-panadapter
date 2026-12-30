@@ -1,5 +1,17 @@
 # Tab5 G90 Wi-Fi updates
 
+## Check GitHub on the Tab5 from G90.28
+
+The Tab5 checks the [RadHive G90 repository](https://github.com/RadHiveFun/g90-tab5-panadapter) when connected and idle. The first check is about 30 seconds after connecting, then every six hours. Failed checks retry after ten minutes. Only the small release list is fetched automatically. G90.27 and older builds require a local update first.
+
+1. Tap the version in the bottom bar of the Tab5. Choose **Check now** to refresh the list. A newer release appears in the bar and the Reader.
+2. Finish sending and turn WSPR TX off. Choose **Download now** to verify the signed package in the inactive app slot. Dismissing the window leaves the transfer running. Keep the Tab5 powered.
+3. After verification, choose **Install & restart** on the Tab5. Dismiss to wait. Powering down before this second confirmation leaves the current firmware selected and discards the offer to install the staged copy. The next download must be confirmed again.
+
+The browser displays GitHub progress and cannot confirm either step. Its version label still accepts a signed local file when idle. The Tab5 reserves the playback path during download and again when installing. TX starts off after a restart.
+
+A failed check can mean the stable feed is unpublished, the network is unavailable or the Tab5 clock has not synchronized. Local uploads continue to work without GitHub.
+
 ## Install from a browser
 
 1. Finish the QSO, stop any queued sends and turn WSPR TX off. On **G90.18 and earlier**, also set the Tab5's **TX level** to **Off**. Starting with **G90.19** an idle TX level may remain enabled. The version currently running controls admission. Keep the Tab5 powered. The radio and adapter can stay disconnected.
@@ -16,10 +28,10 @@ G90.19 reserves the playback endpoint before writing flash. It refuses a busy ra
 From the repository root, use the ESP-IDF Python environment to verify the bundled update with the public key in [g90_ota_key.h](../main/net/g90_ota_key.h).
 
 ```sh
-python -B tools/g90_ota.py verify firmware/Tab5/v2.4.0-G90.26/v2.4.0-G90.26.g90
+python -B tools/g90_ota.py verify firmware/Tab5/v2.5.1-G90.28/v2.5.1-G90.28.g90
 ```
 
-The [release folder](../firmware/Tab5/v2.4.0-G90.26/) includes checksums, the signed update, the installer and product pages, the license and matching source code. Keep those files together when hosting the pages.
+The [release folder](../firmware/Tab5/v2.5.1-G90.28/) includes checksums, the signed update, the installer and product pages, the license and matching source code. Keep those files together when hosting the pages.
 
 You can compile the project and program a Tab5 by USB using the [build instructions](../README.md#build-from-source). The RadHive signing key is required only to create updates accepted by a RadHive installation. If you maintain your own builds, use your own key pair, keep the signing key private and install your public key in the first build over USB.
 

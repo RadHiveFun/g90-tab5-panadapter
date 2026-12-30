@@ -9,7 +9,7 @@
 #include "link.h"
 
 typedef int esp_err_t;
-enum { ESP_OK, ESP_ERR_TIMEOUT, ESP_ERR_NO_MEM, pdTRUE = 1, pdPASS = 1 };
+enum { ESP_OK, ESP_ERR_TIMEOUT, ESP_ERR_NO_MEM, ESP_ERR_NOT_SUPPORTED, pdTRUE = 1, pdPASS = 1 };
 #define ESP_ERROR_CHECK(x) assert((x) == ESP_OK)
 #define ESP_ERROR_CHECK_WITHOUT_ABORT(x) ESP_ERROR_CHECK(x)
 #define ESP_LOGI(...) ((void)0)

@@ -3,8 +3,8 @@
 ## Layout and S-meter
 
 The spectrum shows the current I/Q signal; the waterfall retains its recent
-history. The top bar follows the KX3 frequency, mode and filter width.
-The Tab5 and browser S-meters use the KX3's CAT reading. A stale or transmitting
+history. The top bar follows the G90 frequency, mode and filter width.
+The Tab5 and browser S-meters use the G90's CAT reading. A stale or transmitting
 radio is not replaced by an FFT-derived meter reading. The spectrum scale
 and waterfall brightness are separate from the radio's S-meter calibration.
 
@@ -32,15 +32,15 @@ drawer customization table. It is an Advanced item by default.
 
 ## Tap to tune
 
-Tap a signal to tune the KX3 to that position. The frequency mapping includes
-the KX3 I/Q offset, mode and calibration. A band choice can jump directly
+Tap a signal to tune the G90 to that position. The frequency mapping includes
+the selected mode and calibration. A band choice can jump directly
 between bands; it does not need to step through each intervening band.
 
 ## Gestures
 
 Use the spectrum's zoom and pan controls to inspect a narrower region.
 Zoom changes the displayed span, not the radio's receive filter. Use the
-bandwidth control or the radio for its receive passband.
+radio to adjust its receive passband. The gray BW value follows CAT. Hold BW to tune the dial to a signal.
 
 ## Still spectrum
 
@@ -55,13 +55,13 @@ from the received samples and is a different source of information.
 
 ## RIT
 
-The KX3's RIT state and offset are included in the receive-frequency mapping.
+The G90's RIT state and offset are included in the receive-frequency mapping.
 Do not use IF calibration to compensate for deliberately enabled RIT.
 VFO-B, split and XIT controls have not been ported.
 
 ## Calibration
 
-Use the KX3 IF calibration and CW trim to align a known received signal with
+Use CW pitch and trim to align a known received signal with
 the tuning marker. Verify the I/Q channel orientation before adjusting an
 offset. CW and CW-R need their correct mode-dependent mapping. A repeating
 comb or a spur is not evidence of a calibration error.

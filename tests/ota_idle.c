@@ -7,9 +7,14 @@
 
 enum { FT8_TX_IDLE = 0, WSPR_TX_IDLE = 0 };
 enum { IDLE, RADIO, TEXT, VOICE, JS8, FT_ARMED, FT_ACTIVE, QSO, BEACON,
-       WSPR_ARMED, WSPR_ACTIVE };
+       WSPR_ARMED, WSPR_ACTIVE, PSK, SSTV };
 static int busy;
-static bool pending;
+static bool pending, github, reserved;
+static bool ota_update_from_github(void) { return github; }
+static bool psk31_tx_keyed(void) { return busy == PSK; }
+static bool sstv_tx_keyed(void) { return busy == SSTV; }
+static bool ota_claim_local(void) { if (reserved) return false; return reserved=true; }
+static void ota_release_job(void) { assert(reserved); reserved=false; }
 static bool ota_update_reboot_pending(void) { return pending; }
 static bool cat_radio_transmitting(void) { return busy == RADIO; }
 static bool rtty_tx_keyed(void) { return busy == TEXT; }
@@ -63,17 +68,28 @@ static void net_quiet_release(void) { assert(quiet && !fs_lock); quiet = false; 
 static void webserver_ws_set_paused(bool on) { paused = on; }
 static void spiffs_guard_take(void) { assert(quiet && !fs_lock); fs_lock = true; }
 static void spiffs_guard_give(void) { assert(fs_lock); fs_lock = false; drained = true; }
-static const char *install(httpd_req_t *req, const esp_partition_t *slot, uint8_t *buf) {
+typedef struct { httpd_req_t *upload; const void *release; void *client; } ota_source_t;
+static const char *install(ota_source_t *src, const esp_partition_t *slot, uint8_t *buf) {
+    httpd_req_t *req=src->upload;
     assert(req && slot == &target && buf && held && quiet && paused && drained && !fs_lock);
     if (scenario == BAD_IMAGE) return "invalid";
     state = OTA_DONE;
     return NULL;
 }
+#define mbedtls_sha256_init(...) abort()
+#define mbedtls_sha256_starts(...) (abort(),1)
+#define mbedtls_sha256_free(...) abort()
+#define esp_http_client_cleanup(...) abort()
+#define ota_open_github(...) (abort(),NULL)
+#define g90_release_url(ver,url,len) ((void)(url),abort(),false)
 #include "ota_idle.inc"
 
 int main(void) {
-    for (busy = IDLE; busy <= WSPR_ACTIVE; ++busy) {
-        assert(radio_idle() == (busy == IDLE));
+    github = pending = true;
+    assert(!ota_update_restart_allowed());
+    github = false;
+    for (busy = IDLE; busy <= SSTV; ++busy) {
+        assert(ota_radio_idle() == (busy == IDLE));
         pending = false;
         assert(!ota_update_restart_allowed());
         pending = true;
@@ -81,6 +97,9 @@ int main(void) {
     }
     puts("PASS  OTA and restart guard rejects PTT, text, voice, JS8, FT, QSO and WSPR commitments");
     httpd_req_t req = {1024};
+    reserved=true;
+    assert(ota_update_upload(&req)==409);
+    reserved=false;
     for (scenario = CLAIM; scenario <= SUCCESS; ++scenario) {
         state = OTA_IDLE;
         busy = IDLE;
@@ -88,7 +107,7 @@ int main(void) {
         int result = ota_update_upload(&req);
         assert(result == (scenario <= RACE ? 409 : scenario == SUCCESS ? 200 : 400));
         assert(drained == (scenario >= NO_MEMORY));
-        assert(!paused && !quiet && !fs_lock && held == (scenario == SUCCESS));
+        assert(!reserved && !paused && !quiet && !fs_lock && held == (scenario == SUCCESS));
     }
     puts("PASS  OTA admission race, SPIFFS drain, allocation and image failures, hold through reboot");
 }

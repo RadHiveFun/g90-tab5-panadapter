@@ -177,6 +177,6 @@ void sstv_card_draw(uint8_t *rgb, int lines, const char *call, const char *grid)
     text(rgb, lines, 42, 5, 0xFFE040, "CQ SSTV");
     text(rgb, lines, 96, 8, 0xFFFFFF, call);
     text(rgb, lines, 166, 4, 0x60E0A0, grid);
-    text(rgb, lines, 204, 2, 0xC0D0E0, "TAB5 + KX3");
+    text(rgb, lines, 204, 2, 0xC0D0E0, "TAB5 + G90");
     for (int i = 0; i < 16; i++) fill(rgb, lines, 20 * i, lines - 14, 20, 14, (uint32_t)(i * 17) * 0x010101u);
 }

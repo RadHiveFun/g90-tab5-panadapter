@@ -12,5 +12,6 @@ void ota_update_get_target_version(char *out, size_t out_sz);
 uint32_t ota_update_get_fail_seq(void);
 bool ota_update_reboot_pending(void);
 bool ota_update_restart_allowed(void);
+bool ota_update_from_github(void);
 bool ota_update_local_request(httpd_req_t *req);
 esp_err_t ota_update_upload(httpd_req_t *req);

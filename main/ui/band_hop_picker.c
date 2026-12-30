@@ -99,7 +99,7 @@ void band_hop_picker_open(const char *title, const char *hint,
         lv_obj_t *none = lv_label_create(panel);
         lv_label_set_text(none, cat_is_ready()
             ? "The radio reported no bands."
-            : (KX3_PORT_RECEIVE_ONLY ? "Waiting for the KX3 CAT bridge. Reopen after it connects."
+            : (KX3_PORT_RECEIVE_ONLY ? "Waiting for the G90 CAT bridge. Reopen after it connects."
                                      : "Waiting for the radio - connect the QMX and reopen this."));
         lv_obj_set_style_text_font(none, &lv_font_montserrat_22, 0);
         lv_obj_set_style_text_color(none, lv_color_hex(UI_COLOR_TEXT), 0);

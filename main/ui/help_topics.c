@@ -31,7 +31,7 @@ static const help_entry_t s_topics[] = {
     { HELP_PANADAPTER, "kx3/panadapter.md", "Layout", "Panadapter" },
     { HELP_FT8_RX, "kx3/digital.md", "FT8 and FT4 receive", "FT8 receive" },
     { HELP_FT8_TX, "kx3/digital.md", "FT8 and FT4 transmit", "FT8 transmit" },
-    { HELP_SETTINGS, "kx3/settings.md", "", "KX3 settings" },
+    { HELP_SETTINGS, "kx3/settings.md", "", "G90 settings" },
     { HELP_SPOTS, "kx3/panadapter.md", "Live spots", "Live spots" },
     { HELP_WEB_UI, "kx3/network.md", "Browser", "Web interface" },
     { HELP_TIME_SYNC, "kx3/network.md", "Time", "Time sync" },
@@ -58,7 +58,7 @@ static const help_entry_t s_topics[] = {
     { HELP_SD_BENEFITS, "kx3/logging.md", "microSD", "microSD benefits" },
     { HELP_SPOTMAP_EMPTY, "kx3/network.md", "SelfSpotter", "Empty spot map" },
     { HELP_WSPR_EMPTY, "kx3/digital.md", "WSPR receive", "No WSPR decodes" },
-    { HELP_KX3_CW, "kx3/cw.md", "", "KX3 CW" },
+    { HELP_KX3_CW, "kx3/cw.md", "", "G90 CW" },
     { HELP_KX3_JS8, "kx3/digital.md", "JS8", "JS8" },
     { HELP_KX3_RTTY, "kx3/rtty.md", "", "RTTY" },
     { HELP_KX3_SSTV, "kx3/sstv.md", "", "SSTV receive" },
@@ -121,7 +121,7 @@ static const help_entry_t s_topics[] = {
     { HELP_TROUBLE_WIFI,        "reference/troubleshooting.md", "WiFi won't connect",        "WiFi problems"        },
     { HELP_TROUBLE_NO_DECODES,  "reference/troubleshooting.md", "decoding is slow or stops", "No FT8 decodes"       },
     { HELP_TROUBLE_TIME,        "reference/troubleshooting.md", "Time is wrong",             "Clock is wrong"       },
-    { HELP_TROUBLE_NO_TX,       "reference/troubleshooting.md", "doesn't key the QMX",       "TX not keying"        },
+    { HELP_TROUBLE_NO_TX,       "reference/troubleshooting.md", "doesn't key the radio",       "TX not keying"        },
     { HELP_TROUBLE_FLAT,        "reference/troubleshooting.md", "Spectrum is flat",          "No signal on screen"  },
     { HELP_TROUBLE_IQ,          "reference/troubleshooting.md", "shifted/mirrored",          "Spectrum looks wrong" },
     { HELP_SD_BENEFITS,         "guide/settings.md",            "Benefits of a microSD card","microSD benefits"     },
@@ -356,6 +356,12 @@ int help_triage_collect(help_triage_row_t *out, int max)
                                  c->topic == HELP_LOGGING || c->topic == HELP_UPLOADS;
 #endif
             if (!on_this_screen) continue;
+            /* QDX: topics about what only a QMX has - SWR protection (a QDX
+             * reports no SWR), and its own menus. From Mark Hammond N8MH's
+             * M8b (c3d085d6), less the TX and Tune rows: a QDX transmits now. */
+            if (cat_is_qdx() && (c->topic == HELP_SWR_PROTECTION ||
+                                 c->topic == HELP_RELEASE_RADIO  ||
+                                 c->topic == HELP_RADIO_MENUS)) continue;
             bool now = c->happening_now ? c->happening_now() : false;
             if (now != want_flagged) continue;
             out[n].topic   = c->topic;

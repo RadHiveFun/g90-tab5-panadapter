@@ -145,6 +145,12 @@ def upload(address, package):
         conn.close()
 
 
+def manifest(package):
+    """Build the stable-channel record from a verified signed package."""
+    return {"target": "radhive-g90-tab5-v1", "version": verify(package),
+            "size": len(package), "sha256": hashlib.sha256(package).hexdigest()}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -153,6 +159,7 @@ if __name__ == "__main__":
     sign.add_argument("image", type=Path)
     sign.add_argument("output", type=Path)
     sub.add_parser("verify").add_argument("package", type=Path)
+    sub.add_parser("manifest", help="Print firmware/latest.json").add_argument("package", type=Path)
     send = sub.add_parser("upload", help="Stage a signed update on a local Tab5 without restarting")
     send.add_argument("address", type=ipaddress.IPv4Address)
     send.add_argument("package", type=Path)
@@ -161,6 +168,8 @@ if __name__ == "__main__":
         initialize()
     elif args.command == "verify":
         print("Verified", verify(args.package.read_bytes()))
+    elif args.command == "manifest":
+        print(json.dumps(manifest(args.package.read_bytes()), indent=2))
     elif args.command == "upload":
         upload(args.address, args.package.read_bytes())
     else:

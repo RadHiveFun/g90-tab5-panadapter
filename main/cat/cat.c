@@ -450,6 +450,8 @@ bool cat_kx3_cw_busy(void) { return false; }
 unsigned cat_kx3_cw_epoch(void) { return audio_g90_epoch(); }
 const char * cat_kx3_cw_error(void) { return "G90 RX only"; }
 bool cat_radio_transmitting(void) { return cat_kx3_is_transmitting(); }
+uint32_t cat_link_gen(void) { return audio_g90_epoch(); }
+bool cat_cw_page_active(void) { return cw_page; }
 void cat_cw_poll_set_active(bool active) { cw_page = active; }
 bool cat_cancel_pending_freq_if(uint32_t freq_hz) { return false; }
 int cat_band_stub_set(const char *csv) { return -1; }

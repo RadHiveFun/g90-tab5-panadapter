@@ -2,6 +2,9 @@
 // CAT watchdog. Never open a second UAC stream or retry a failed key-down.
 #include "kx3_media.h"
 #include "g90_tx_levels.h"
+#ifdef ESP_PLATFORM
+#include "net/webserver.h"
+#endif
 #include "audio.h"
 #include "cat/cat.h"
 #include "storage/settings.h"
@@ -40,6 +43,10 @@ void kx3_media_run(const kx3_media_t *m, char *err, size_t cap)
         snprintf(err, cap, "G90 not ready. Check mode, simplex dial and USB audio");
         return;
     }
+    /* Match upstream streaming TX priority only while this endpoint is ours. */
+#ifdef ESP_PLATFORM
+    webserver_tx_priority(true);
+#endif
     over_t state = {m, esp_timer_get_time()};
     const audio_tx_stream_t stream = { .running = running, .context = &state };
     TickType_t wake = xTaskGetTickCount();
@@ -71,6 +78,9 @@ void kx3_media_run(const kx3_media_t *m, char *err, size_t cap)
         if (gap) vTaskDelayUntil(&wake, pdMS_TO_TICKS(gap));
     }
 cleanup:
+#ifdef ESP_PLATFORM
+    webserver_tx_priority(false);
+#endif
     if (cat_kx3_tx_bench_end() != ESP_OK) snprintf(err, cap, "G90 RX confirmation pending");
     else if (!done) snprintf(err, cap, "%s", *m->stop ? "Stopped" : "G90 transmission interrupted");
 }

@@ -57,7 +57,7 @@
   ],
   "managed_components/espressif__esp_hosted/host/drivers/transport/sdio/sdio_drv.c": [
     "9868f97b7c68e5d8f1a3ac904dc6922b8ba0cc160c28c6a1402cd5c4147a652a",
-    "8b7f1cc4c80248547aab2b4326bdf578d73290e1fd2db025d5922252857e288f"
+    "77b01241b8e98dcb28e3b4a737a5ed8e47b915456309f633468c19246f521338"
   ],
   "managed_components/espressif__esp_hosted/host/port/include/os_wrapper.h": [
     "ca30ed1e9d9d377fea0bc92ec4176b588c1ec60deebcdcdfc018e812f6d5e9eb",

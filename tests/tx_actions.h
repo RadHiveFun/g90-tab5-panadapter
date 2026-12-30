@@ -11,7 +11,8 @@ static ft8_tx_state_t s_state;
 static ft8_tx_request_t s_armed;
 static uint32_t s_pcm_dial_hz, chosen_dial;
 static int s_last_abort_ms, mode_requests;
-static bool s_abort_requested;
+static bool s_abort_requested, s_last_complete;
+static bool qdx_usb_tx_ready(void) { assert(false); return false; }
 static char toast[96];
 static void lock(void) {}
 static void unlock(void) {}

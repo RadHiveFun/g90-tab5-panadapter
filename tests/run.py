@@ -1,5 +1,6 @@
 """Offline fixture replay. All generated files and compiler temporaries stay here."""
 import json
+import re
 import os
 from pathlib import Path
 import subprocess
@@ -65,6 +66,15 @@ def function(file, signature):
     start = source.index(signature + "\n{")
     return source[start:source.index("\n}", start)+2] + "\n"
 
+# Atlas uses the same controls for all radios, with port-specific gain units.
+drawer = Path("main/ui/ui.c").read_text()
+(out/"atlas_controls.inc").write_text(
+    "\n".join(re.findall(r"^#define DRAWER_SEC_\w+\s+\d+", drawer, re.M)) + "\n" +
+    function("ui/ui.c", "static bool drawer_section_supported(int id)") +
+    function("ui/audio_modal.c", "static void af_cb(lv_event_t *e)") +
+    function("ui/audio_modal.c", "static void rf_cb(lv_event_t *e)"))
+run("atlas_controls", ["tests/atlas_controls.c"])
+
 # Exercise the shipping PSK packet builder and spot headers without sockets.
 psk_report = Path("main/net/pskreporter.c").read_text()
 feeds = Path("main/net/spots.c").read_text()
@@ -81,8 +91,10 @@ run("spot_identity", ["-Wall", "-Wextra", "-Werror", "tests/spot_identity.c", "m
 
 (out/"ota_idle.inc").write_text(
     Path("main/net/g90_ota_format.h").read_text().split("static bool g90_version")[0] +
-    function("net/ota_update.c", "static bool radio_idle(void)") +
+    function("net/ota_update.c", "bool ota_radio_idle(void)") +
     function("net/ota_update.c", "bool ota_update_restart_allowed(void)") +
+    function("net/ota_update.c", "static const char *transfer(ota_source_t *src, const esp_partition_t *slot)") +
+    function("net/ota_update.c", "static esp_err_t upload_locked(httpd_req_t *req)") +
     function("net/ota_update.c", "esp_err_t ota_update_upload(httpd_req_t *req)"))
 run("ota_idle", ["-Wall", "-Wextra", "-Werror", "tests/ota_idle.c"])
 
@@ -96,6 +108,7 @@ ui = Path("main/ui/ui.c").read_text()
     function("ui/ui.c", "static bool g90_page_uses_lower(uint32_t hz)") +
     function("ui/ui.c", "static void g90_decoder_mode(uint32_t hz)") +
     function("ui/ui.c", "static void g90_page_mode_tick(void)") +
+    function("ft8_tx.c", "static uint32_t ftx_span_hz(ftx_protocol_t p)") +
     function("ft8_tx.c", "bool ft8_tx_arm(const ft8_tx_request_t *req, char *out_err, size_t out_err_len)") +
     function("ft8_tx.c", "void ft8_tx_disarm(void)") +
     function("ui/ft8_screen_view.c", "static void start_cq_run(bool interactive)") +
@@ -123,13 +136,12 @@ def declarations(text, first, last):
 
 (out/"wspr_capture.inc").write_text(
     declarations(source, "#define FT8_PRE_CAP", "s_cap_begin_head") +
-    declarations(source, "static float *const *s_ft8_pages", "s_ft8_active") +
-    source[source.index("static void ft8_write_samples"):source.index("esp_err_t dsp_ft8_capture(float")] +
-    declarations(wspr, "#define CAP_SAMPLES", "#define CAP_PAGES") +
-    function("wspr_rx.c", "static inline float capture_sample(float *const *pages, uint32_t index)") +
+    declarations(source, "static float *s_ft8_dst", "s_ft8_active") +
+    source[source.index("static void ft8_dst_put"):source.index("esp_err_t dsp_ft8_capture(float")] +
+    declarations(wspr, "#define CAP_SAMPLES", "#define CAP_AT") +
     declarations(wspr, "#define WSPR_PCM_SLOTS", "#define WSPR_PCM_SLOTS") +
-    declarations(wspr, "static int16_t      *s_pcm", "s_pcm_busy") +
-    function("wspr_rx.c", "static bool reserve_rx_buffers(float **cap)") +
-    function("wspr_rx.c", "static void free_capture_pages(float **cap)"))
+    declarations(wspr, "static int16_t      *s_pcm", "s_cap[CAP_SEGS]") +
+    function("wspr_rx.c", "static bool rx_buffers_alloc(void)") +
+    function("wspr_rx.c", "static void cap_free(void)"))
 run("wspr_capture", ["tests/wspr_capture.c", "main/wspr_proto.c", "main/wspr_fano.c",
                     "main/wspr_subtract.c", *sorted(str(p) for p in (ft/"fft").glob("*.c"))])

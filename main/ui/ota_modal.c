@@ -5,6 +5,9 @@
 #include "ui.h"
 #include "display.h"
 #include "net/ota_update.h"
+#include "net/update_check.h"
+#include "virtual_touch.h"
+#include "wifi/wifi.h"
 #include "util/status.h"
 #include "storage/settings.h"   /* settings_set_wspr_en() - the hidden unlock */
 #include "wspr_rx.h"            /* wspr_feature_enabled(), wspr_rx_stop() */
@@ -30,8 +33,22 @@ static lv_obj_t   *s_no_lbl  = NULL;
 static lv_timer_t *s_timer   = NULL;
 static bool        s_open    = false;
 
-// File selection happens in the browser. Only a verified update can restart.
-static bool s_ready;
+// What the primary button will do when pressed. Derived from the live OTA
+// state on every refresh rather than remembered, so a download that finishes
+// while the window is open turns "Downloading..." into "Restart now" by
+// itself - the operator does not have to close and reopen to find the button.
+typedef enum {
+    ACT_NONE = 0,    // nothing to do (mid-download); primary hidden
+    ACT_DOWNLOAD,
+    ACT_RESTART,
+    ACT_LOCAL_RESTART,
+    ACT_CHECK,
+} ota_action_t;
+
+static ota_action_t s_action = ACT_NONE;
+static ota_action_t pressed_action;
+static char shown_version[32], pressed_version[32], refusal[96];
+static uint32_t refused_at;
 
 static void close_modal(void);   /* used by the hidden unlock below */
 
@@ -100,6 +117,9 @@ static void unlock_tap_cb(lv_event_t *e)
 static void close_modal(void)
 {
     s_open = false;
+    virtual_touch_set_local_only(false);
+    pressed_action = ACT_NONE;
+    refusal[0] = 0;
     if (s_timer) { lv_timer_del(s_timer); s_timer = NULL; }
     if (s_modal) lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
     ui_kbd_set_buttons(NULL, NULL);
@@ -138,10 +158,29 @@ static void do_restart(void)
     esp_restart();
 }
 
+static void refresh(void);
+
+// The dialog refreshes while the finger is down. A press on Check must
+// never become Download or Install if the worker finishes during a tap.
 static void ok_btn_cb(lv_event_t *e)
 {
-    (void)e;
-    if (s_ready) do_restart();
+    lv_indev_t *input = lv_indev_active();
+    if (!s_open || !input || lv_indev_get_type(input) != LV_INDEV_TYPE_POINTER) return;
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+        pressed_action = s_action;
+        snprintf(pressed_version, sizeof(pressed_version), "%s", shown_version);
+        return;
+    }
+    ota_action_t action = pressed_action;
+    pressed_action = ACT_NONE;
+    if (action != s_action || strcmp(pressed_version, shown_version)) return;
+    refusal[0] = 0;
+    if (action == ACT_CHECK) update_check_now();
+    else if (action == ACT_DOWNLOAD) g90_ota_download(pressed_version, refusal, sizeof(refusal));
+    else if (action == ACT_RESTART) g90_ota_install(pressed_version, refusal, sizeof(refusal));
+    else if (action == ACT_LOCAL_RESTART && ota_update_restart_allowed()) do_restart();
+    if (refusal[0]) refused_at = lv_tick_get();
+    refresh();
 }
 
 // Re-read the world and re-render. Runs on the modal's own timer AND on open,
@@ -155,25 +194,61 @@ static void refresh(void)
     ota_state_t st = ota_update_get_state(&pct, msg, sizeof(msg));
 
     char latest[32] = {0};
-    ota_update_get_target_version(latest, sizeof(latest));
+    if (st == OTA_DONE || st == OTA_RUNNING)
+        ota_update_get_target_version(latest, sizeof(latest));
+    else update_check_get_latest(latest, sizeof(latest));
+    const esp_app_desc_t *app = esp_app_get_description();
+    const char *running = (app && app->version[0]) ? app->version : "?";
+
     char title[64], body[192];
-    uint32_t ok_col = 0x2E7D46;
+    uint32_t ok_col = UI_COLOR_PRIMARY;
     const char *ok_text = NULL;
-    s_ready = st == OTA_DONE && ota_update_restart_allowed();
-    if (st == OTA_DONE) {
-        snprintf(title, sizeof(title), "%s is ready", latest);
-        snprintf(body, sizeof(body), "%s", s_ready
-                 ? "Update verified.\nRestart the Tab5 to finish."
-                 : "Update verified.\nFinish the QSO and turn WSPR TX off to restart.");
-        if (s_ready) ok_text = "Restart now";
+
+    snprintf(shown_version, sizeof(shown_version), "%s", latest);
+    const char *error = g90_ota_check_error();
+    s_action = ACT_NONE;
+    if (st == OTA_DONE && !ota_update_from_github()) {
+        snprintf(title, sizeof(title), "%s verified", latest);
+        snprintf(body, sizeof(body), "Restart this Tab5 to run the signed update?");
+        if (ota_update_restart_allowed()) {
+            ok_text = "Restart now";
+            ok_col = 0x2E7D46;
+            s_action = ACT_LOCAL_RESTART;
+        } else snprintf(body, sizeof(body), "Wait for the radio to return to receive.");
+    } else if (st == OTA_DONE) {
+        snprintf(title, sizeof(title), "%s verified", latest);
+        snprintf(body, sizeof(body), "Install and restart this Tab5?\nPower off to discard the download.");
+        ok_text = "Install & restart";
+        ok_col = 0x2E7D46;
+        s_action = ACT_RESTART;
     } else if (st == OTA_RUNNING) {
-        snprintf(title, sizeof(title), "Updating  %d%%", pct);
-        snprintf(body, sizeof(body), "Keep the Tab5 powered on.");
+        if (g90_ota_installing()) snprintf(title, sizeof(title), "Installing %s", latest);
+        else snprintf(title, sizeof(title), "%s  %d%%", ota_update_from_github() ? "Downloading" : "Uploading", pct);
+        snprintf(body, sizeof(body), "Keep the Tab5 powered on.\nTransmit controls are paused.");
+    } else if (update_check_in_progress()) {
+        snprintf(title, sizeof(title), "Checking GitHub");
+        snprintf(body, sizeof(body), "Looking for G90 firmware newer than\n%s.", running);
+    } else if (st == OTA_FAILED) {
+        snprintf(title, sizeof(title), "Update stopped");
+        snprintf(body, sizeof(body), "%s", msg);
+        ok_text = "Check again";
+        s_action = ACT_CHECK;
+    } else if (update_check_available() && latest[0] && wifi_is_connected()) {
+        snprintf(title, sizeof(title), "G90 update %s", latest);
+        snprintf(body, sizeof(body), "Running %s. TX pauses for download.\nYou choose when to install.", running);
+        ok_text = "Download now";
+        s_action = ACT_DOWNLOAD;
     } else {
-        snprintf(title, sizeof(title), "%s", st == OTA_FAILED ? "Update failed" : "G90 firmware updates");
-        snprintf(body, sizeof(body), "%s\nSelect a signed .g90 file on the Tab5 web page.",
-                 msg[0] ? msg : esp_app_get_description()->version);
+        bool online = wifi_is_connected();
+        snprintf(title, sizeof(title), "%s", !online ? "Wi-Fi offline" :
+                 error ? "Check failed" : latest[0] ? "Up to date" : "G90 firmware");
+        snprintf(body, sizeof(body), "Running %s.\n%s", running, !online ?
+                 "Connect to Wi-Fi to check GitHub." : error ? error : "Check GitHub for stable G90 updates.");
+        ok_text = "Check now";
+        s_action = ACT_CHECK;
     }
+    if (refusal[0] && lv_tick_get() - refused_at < 4500)
+        snprintf(body, sizeof(body), "%s", refusal);
 
     lv_label_set_text(s_title, title);
     lv_label_set_text(s_body,  body);
@@ -269,6 +344,7 @@ static void modal_build(void)
     lv_obj_set_size(s_ok_btn, 360, 84);
     lv_obj_align(s_ok_btn, LV_ALIGN_BOTTOM_MID, 0, -92);
     lv_obj_set_style_radius(s_ok_btn, 8, 0);
+    lv_obj_add_event_cb(s_ok_btn, ok_btn_cb, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(s_ok_btn, ok_btn_cb, LV_EVENT_CLICKED, NULL);
     s_ok_lbl = lv_label_create(s_ok_btn);
     lv_label_set_text(s_ok_lbl, "");
@@ -290,18 +366,19 @@ static void modal_build(void)
     lv_obj_set_style_text_font(s_no_lbl, &lv_font_montserrat_24, 0);
     lv_obj_center(s_no_lbl);
 
-    // Enter/Esc from the snap-on keyboard, same as every other modal here.
-    ui_kbd_set_buttons(s_ok_btn, s_no_btn);
+    // Esc dismisses. Confirmation requires a local pointer press and release.
+    ui_kbd_set_buttons(NULL, s_no_btn);
 }
 
 void ota_modal_show(void)
 {
     modal_build();
     if (s_open) return;
+    virtual_touch_set_local_only(true);
     s_open = true;
     lv_obj_clear_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_modal);
-    ui_kbd_set_buttons(s_ok_btn, s_no_btn);   // Enter = the action, Esc = Dismiss
+    ui_kbd_set_buttons(NULL, s_no_btn);
     refresh();
     // 500 ms: fast enough that a percentage looks live, slow enough to be
     // free. Only exists while the window is open.

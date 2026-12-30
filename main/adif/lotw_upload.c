@@ -3,6 +3,7 @@
 // cert/key storage on SPIFFS, mbedtls RSA-SHA1 signing, gzip container,
 // multipart POST, and the batch/cursor logic.
 
+#include "esp_attr.h"   // EXT_RAM_BSS_ATTR
 #include "file_commit.h"
 #include "spiffs_guard.h"
 #include "lotw_upload.h"
@@ -99,17 +100,34 @@ static char *read_line_file(const char *path)
     return buf;
 }
 
-esp_err_t lotw_store_cert_b64(const char *cert_b64) { return store_line_file(CERT_PATH, cert_b64); }
-esp_err_t lotw_store_key_b64(const char *key_b64)   { return store_line_file(KEY_PATH,  key_b64); }
+esp_err_t lotw_store_cert_b64(const char *cert_b64)
+{
+    esp_err_t e = store_line_file(CERT_PATH, cert_b64);
+    lotw_cert_rescan();
+    return e;
+}
+esp_err_t lotw_store_key_b64(const char *key_b64)
+{
+    esp_err_t e = store_line_file(KEY_PATH, key_b64);
+    lotw_cert_rescan();
+    return e;
+}
 char *lotw_read_cert_b64(void) { return read_line_file(CERT_PATH); }
 char *lotw_read_key_b64(void)  { return read_line_file(KEY_PATH); }
 
-bool lotw_cert_present(void)
+// ⛔ lotw_cert_present() ANSWERS FROM RAM, never from the files. /api/status asks
+// on every poll, and SPIFFS has one lock that is held for a whole write or
+// garbage collection. While the diag log wrote to a nearly full partition, the
+// stat() here waited for it and so did every web client: 1-2 s every 32 s, up to
+// 25 s at a rotation (bench1, 2026-12-28). Rescanned at mount and at each store.
+static volatile bool s_cert_present;
+void lotw_cert_rescan(void)
 {
     struct stat st;
-    return stat(CERT_PATH, &st) == 0 && st.st_size > 64 &&
-           stat(KEY_PATH,  &st) == 0 && st.st_size > 64;
+    s_cert_present = stat(CERT_PATH, &st) == 0 && st.st_size > 64 &&
+                     stat(KEY_PATH,  &st) == 0 && st.st_size > 64;
 }
+bool lotw_cert_present(void) { return s_cert_present; }
 
 // ---- signing (mbedtls) ----------------------------------------------------
 
@@ -259,7 +277,7 @@ typedef struct {
 // past it instead of wedging the batch forever.
 static int fill_rec(int idx, lotw_rec_t *r)
 {
-    char line[512];
+    static EXT_RAM_BSS_ATTR char line[1024];   // upload task only; a whole record (T259)
     if (!adif_log_get_record(idx, line, sizeof line))
         return 0;
     char date[12] = "", tim[8] = "";
@@ -355,7 +373,7 @@ uint8_t *lotw_build_tq8_gz(int from, int max_qsos,
 
     {
         char ident[64];
-        snprintf(ident, sizeof ident, "QMX-Panadapter %s",
+        snprintf(ident, sizeof ident, "QRP-Atlas %s",
                  esp_app_get_description()->version);
         // Tolerate a county entered in the ADIF "ST,County" style: LoTW wants
         // the name alone and rejects the combined form outright, so strip

@@ -40,6 +40,13 @@ vm.runInContext(section("let statusInFlight", "async function tick()") +
                 section("function paintUpdateNotice(s)", "/* The band-plan knob moves"), ctx);
 (async () => {
   const idle = {update: {running: "v2.4.0-G90.13"}};
+  ctx.paintUpdateNotice({update:{available:true,latest:"v2.5.1-G90.28"}});
+  assert.equal(label.textContent,"Update v2.5.1-G90.28");
+  assert.equal(typeof label.onclick,"function");
+  ctx.paintUpdateNotice({update:{ota:"done",ota_github:true,ota_ver:"v2.5.1-G90.28"}});
+  assert.match(label.textContent,/install on Tab5/);
+  assert.equal(label.onclick,null);
+  assert.equal(reboot,undefined);
   ctx.paintUpdateNotice(idle);
   assert.equal(label.textContent, idle.update.running);
   label.onclick();

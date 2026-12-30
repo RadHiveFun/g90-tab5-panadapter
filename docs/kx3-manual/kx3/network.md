@@ -3,9 +3,9 @@
 ## Browser
 
 Enable Wi-Fi on the Tab5, join the same network and open the IP address shown
-on its status bar. The browser mirrors the operating pages and provides
+on its status bar. Networks with mDNS can also use http://g90.local/. The browser mirrors the operating pages and provides
 settings, text entry, logging and help. Its Help menu and Contents serve this
-same KX3 guide directly from the Tab5; internet access is not required.
+same G90 guide directly from the Tab5; internet access is not required.
 
 The waterfall uses paced updates and the latest available spectrum frame.
 Browser audio and the visual stream are separate. More browser traffic can
@@ -34,7 +34,7 @@ can reduce traffic. A USB cable to the Mac is not required for Wi-Fi viewing.
 Digital modes need accurate time. Check the clock and its source indicator;
 network time is available when configured and connected. The shared Tab5
 time settings remain available, but QMX-specific radio clock detection is not
-used in this KX3 build. Correct the clock before diagnosing slot-related
+used in this G90 build. Correct the clock before diagnosing slot-related
 decode or transmit problems.
 
 ## SelfSpotter

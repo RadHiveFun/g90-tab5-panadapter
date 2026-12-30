@@ -246,8 +246,8 @@ static void short_ver(const char *in, char *out, size_t out_sz)
  * the bench Tab5 was found showing this modal on two consecutive mornings after
  * being left alone all night.
  *
- * It cannot be the periodic check. That runs about every 30 minutes, logs
- * "update_check: ... -> up to date" and raises no UI at all - the overnight
+ * It cannot be the periodic check. That runs every six hours
+ * and never opens this window - the overnight
  * capture has a long row of those and nothing else. ota_modal_show() has
  * exactly ONE caller, which is this one, and this one is a TAP.
  *
@@ -411,32 +411,13 @@ static void status_task(void *arg)
             bool skip_plain_update_line = false;
             if (ost == OTA_RUNNING) {
                 ota_failed_ticks = 0;
-                // over_s is empty until esp_https_ota has read the incoming
-                // image descriptor - about 2 s in on this link - and the line
-                // used to read a bare "updating 0%" until then, which the
-                // operator saw as the bar changing its mind. latest_s is the
-                // same version and update_check already has it, so fall back to
-                // that and the line reads the same from the first tick.
-                const char *tgt = over_s[0] ? over_s : latest_s;
-                if (running_s[0] && tgt[0])
-                    snprintf(vline, sizeof(vline), "%s " UI_ARROW " %s  %d%%",
-                             running_s, tgt, opct);
-                else
-                    snprintf(vline, sizeof(vline), "updating  %d%%", opct);
+                // A local file can differ from the current GitHub offer.
+                const char *tgt = over_s[0] ? over_s : "Updating";
+                snprintf(vline, sizeof(vline), "%s  %d%%", tgt, opct);
                 vcol = 0xFFA040;                       // amber - working
             } else if (ost == OTA_DONE) {
                 ota_failed_ticks = 0;
-                // #236, Don N2VGU: "tap updates" described the wrong action at
-                // the wrong moment. By here the bytes are already on the device
-                // and what remains is a RESTART - he suggested exactly this
-                // ("tap to reboot" / "tap to finish"). #237: and it is a hold,
-                // not a tap. The banner below has the room to say both.
-                if (running_s[0] && over_s[0])
-                    snprintf(vline, sizeof(vline), "%s " UI_ARROW " %s ?", running_s, over_s);
-                else if (over_s[0])
-                    snprintf(vline, sizeof(vline), "%s ready ?", over_s);
-                else
-                    snprintf(vline, sizeof(vline), "ready ?");
+                snprintf(vline, sizeof(vline), "%s ready", over_s);
                 // BREATHING, not static. This state waits for a person and
                 // will sit there for hours otherwise; a dim static line in a
                 // 264 px slot is exactly what nobody notices. Same animation as
@@ -467,8 +448,7 @@ static void status_task(void *arg)
                 // #237 ended up fixed by construction rather than by wording:
                 // the press now only OPENS ota_modal, so it is safe as a plain
                 // tap and "tap?" is true again.
-                snprintf(vline, sizeof(vline), "%s " UI_ARROW " %s  tap?",
-                              running_s, latest_s);
+                snprintf(vline, sizeof(vline), "Update %s", latest_s);
                 vcol = 0x40D8E0;                       // cyan - offered, nothing fetched
             } else {
                 ota_failed_ticks = 0;
@@ -479,13 +459,7 @@ static void status_task(void *arg)
             // in its lowest pixels above the label - so reaching for this cannot
             // nudge the dial (the strip is 22 px, sits on the bar, and a tap on
             // it retunes).
-            // Tappable in every state EXCEPT mid-download, because the long
-            // press now always means something: install, restart, retry - or,
-            // when there is nothing to install, CHECK NOW (see update_line_tap).
-            // Previously it was inert whenever the device was up to date, which
-            // is nearly all the time, so on the Tab5 itself there was no way to
-            // act on a release announcement without a browser.
-            //
+            // A tap opens the dialog, including during a download.
             // ⚠ THE COST, and it is why this was gated before: while tappable,
             // the lowest 8 px of the band-plan strip across this label's own
             // x-range stop accepting a press, so a miss aimed at the bar cannot
@@ -495,14 +469,7 @@ static void status_task(void *arg)
             // the line to change back if tap-to-tune ever feels worse near the
             // bottom bar.
             if (!skip_plain_update_line) {
-#if KX3_PORT_RECEIVE_ONLY
-                /* The KX3 baseline has no compatible OTA channel.  Keep the
-                 * build identifier visible without presenting a dead update
-                 * action or stealing touch area from the band-plan strip. */
-                ui_set_update_line_tappable(false);
-#else
-                ui_set_update_line_tappable(ost != OTA_RUNNING);
-#endif
+                ui_set_update_line_tappable(true);
                 ui_set_update_line(vline, vcol);
             }
 

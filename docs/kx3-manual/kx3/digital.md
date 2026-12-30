@@ -3,8 +3,7 @@
 ## Before transmitting
 
 Set callsign, locator and the appropriate operating region. Check the clock,
-CAT connection, TX audio wiring, radio power and adapter TX level. Use KX3
-**DATA A**. Digital page entry and band presets synchronize the required
+CAT connection, TX audio wiring, radio power and adapter TX level. Use **U-D** and check [G90 settings](kx3/settings.md). Digital page entry and band presets synchronize the required
 radio mode. Split/XIT and incompatible radio states can prevent sending.
 Stop automatic operation before changing wiring or leaving the setup.
 
@@ -21,14 +20,14 @@ an entity. The browser offers the same roster. JS8 keeps its own station list.
 
 With FT8/FT4 band hopping enabled, select at least two bands and a dwell
 time. The Tab5 follows the UTC schedule. Enabled CQ and automatic replies
-can transmit on each selected band. The KX3 must confirm a band change
+can transmit on each selected band. The G90 must confirm a band change
 before the adapter can send a burst.
 
 ## FT8 and FT4 transmit
 
 The page supports calling CQ and replying to a decoded station. The shared
-exchange controls manage the messages and slot parity. KX3 transmission uses
-USB audio from the adapter; it does not use QMX tone-generation commands.
+exchange controls manage the messages and slot parity. G90 transmission uses
+the adapter's J11 ACC audio path.
 Cancel/STOP ends the pending exchange and requests receive.
 
 ## Transmit frequency and tone
@@ -61,18 +60,14 @@ to the USB source and normal operating mode for real reception.
 ## JS8
 
 The JS8 page retains conversation text, CQ, macros and free-text sending.
-**Normal, Fast, Turbo and Slow** use the KX3 USB audio transmitter. Sender and
+**Normal, Fast, Turbo and Slow** use the G90 USB audio transmitter. Sender and
 receiver must use a compatible speed and slot timing. Long text can span
 several frames. A late request waits for a valid slot instead of silently
 consuming the message.
 
 STOP cancels remaining queued frames and requests radio receive. Changing
 page, retuning, losing CAT or a transport error also cancels pending work.
-All four speeds passed finite dummy-load checks; independent JS8Call copy
-of the transmitted signal remains an acceptance check.
-
-Alternate-speed reception is optional and defaults OFF. It is not a workaround
-for the shared decoder issue described in Troubleshooting.
+Alternate-speed reception is optional and defaults to Off.
 
 ## WSPR
 
@@ -80,7 +75,7 @@ The WSPR page supports receive and scheduled/repeated USB-audio transmission.
 Configure the beacon identity, frequency and scheduling controls before
 enabling transmit. Duty-cycle or band-hopping choices can schedule later
 bursts; disable transmit when finished. QMX PA-reduction and QMX hardware
-telemetry controls are not available on KX3.
+telemetry controls are not available on G90.
 
 ### WSPR receive
 

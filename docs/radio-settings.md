@@ -1,5 +1,11 @@
 # Tab5 radio settings for the Xiegu G90 and G90S
 
+## Sound and Input in v2.5.1
+
+Select **Input** in the drawer and choose **G90 sound-card adapter (USB)** for I/Q and CAT. Saving a different input restarts the Tab5. The listening controls show G90 AF and RF gain in percent. Drag to preview a value and release to request it. Check the returned value because the radio rounds to its supported steps. A missing CAT reading or an active transmission disables the corresponding control. **Sound** adjusts audio processing on the Tab5.
+
+## G90 settings
+
 Tap the S-meter or use the settings drawer to open the G90 panel. The G90 adapter reports its source and USB status in the space used for the KX3 amplifier. A dash means the radio has supplied no current reading. The receiver polls frequency, mode, meter and TX state between less frequent setting queries. It backs off an unsupported query for 15 seconds. A setting read must be current before that setting can be changed.
 
 | Existing control | G90 action |

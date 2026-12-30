@@ -3,8 +3,25 @@
 #include "esp_err.h"
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include "kx3_port.h"
 #include "kx3_smeter.h"
+
+// The only connected radio supported here is a G90. Keep the shared
+// Atlas checks compile-time false and reject any direct QDX keying request.
+static inline const char *cat_radio_name(void) { return "G90"; }
+static inline bool cat_is_qdx(void) { return false; }
+static inline bool cat_qdx_keyed(void) { return false; }
+static inline bool cat_qdx_tx_band_ok(uint32_t lo, uint32_t hi) { return false; }
+static inline const char *cat_qdx_model_label(void) { return "Unavailable"; }
+static inline esp_err_t cat_qdx_tx_enter(uint32_t dial) { return ESP_ERR_NOT_SUPPORTED; }
+static inline esp_err_t cat_qdx_key_down(uint32_t dial, uint32_t lo, uint32_t hi,
+                                         const char *what, char *err, size_t len)
+{ return ESP_ERR_NOT_SUPPORTED; }
+static inline esp_err_t cat_qdx_key_up(void) { return ESP_ERR_NOT_SUPPORTED; }
+static inline void cat_qdx_tx_exit(uint32_t dial) {}
+uint32_t cat_link_gen(void);
+bool cat_cw_page_active(void);
 
 #define CAT_KX3_UNKNOWN (-10000)  // outside the complete signed RIT range
 

@@ -2,7 +2,7 @@
 
 ![M5Stack Tab5 mounted above the Xiegu G90S, showing the live spectrum and waterfall at 14.074 MHz](docs/images/g90-tab5-complete-receiver.jpg)
 
-This firmware brings the spectrum display, waterfall and radio controls of [QRP-Atlas](https://github.com/SteffenLav/QRP-Atlas) (formerly QMX Panadapter) by Steffen Lav (OZ1LAV) to the M5Stack Tab5 with a Xiegu G90 or G90S. RadHive based this port on the Elecraft KX3 adaptation of upstream v2.4.0.
+This firmware brings the spectrum display, waterfall and radio controls of [QRP-Atlas](https://github.com/SteffenLav/QRP-Atlas) (formerly QMX Panadapter) by Steffen Lav (OZ1LAV) to the M5Stack Tab5 with a Xiegu G90 or G90S. RadHive based this port on the Elecraft KX3 adaptation of upstream v2.5.1.
 
 > **Adapter board required.** To use the Tab5 as a panadapter with the Xiegu G90 or G90S, you need the RadHive G90 adapter board. It digitizes the radio’s I/Q signals and sends them over USB to the Tab5 for the live spectrum and waterfall displays.
 >
@@ -24,13 +24,21 @@ RadHive G90 Panadapter firmware is released under the [GNU General Public Licens
 
 From G90.24, PSK Reporter identifies the decoder as **RadHive G90 Panadapter** followed by the firmware version. For questions about this port, [contact RadHive](https://elekitsorparts.com/contact-us/) or email [hamgearusa@gmail.com](mailto:hamgearusa@gmail.com).
 
-## Tab5 firmware · v2.4.0-G90.26
+## Tab5 firmware · v2.5.1-G90.28
 
-[Download the signed Wi-Fi update](firmware/Tab5/v2.4.0-G90.26/v2.4.0-G90.26.g90) · [Matching source ZIP](firmware/Tab5/v2.4.0-G90.26/RadHive-G90-Panadapter-v2.4.0-G90.26-source.zip) · [Checksums](firmware/Tab5/v2.4.0-G90.26/SHA256SUMS.txt)
+[Download the signed Wi-Fi update](firmware/Tab5/v2.5.1-G90.28/v2.5.1-G90.28.g90) · [Matching source ZIP](firmware/Tab5/v2.5.1-G90.28/RadHive-G90-Panadapter-v2.5.1-G90.28-source.zip) · [Checksums](firmware/Tab5/v2.5.1-G90.28/SHA256SUMS.txt)
+
+**G90.28 adds GitHub updates on the Tab5.** If you run G90.13 through G90.27, install this version using the signed Wi-Fi update above. Open the Tab5’s numeric IP address in your browser, select the firmware version in the bottom bar and choose the downloaded .g90 file. Confirm the restart after verification.
+
+From G90.28, the Tab5 checks this repository for newer signed firmware. Tap the version on the Tab5 to check manually. Choose **Download now** to verify an available update, then **Install & restart** when you are ready. Both steps require confirmation on the Tab5. The browser still accepts signed local files.
+
+This release follows [QRP-Atlas v2.5.1](https://github.com/SteffenLav/QRP-Atlas/tree/4af636d9f4d1f6a0178001fc780580ae4141b00e) and the matching KX3 port. It includes the 12-tile mode picker, revised settings drawer, Sound and Input controls, JS8 chat updates, live WSPR waterfall while waiting for a slot and improved browser streaming.
+
+**Testing.** G90.28 passed a signed Wi-Fi installation and receive checks on a Tab5 with a G90S. I/Q, CAT frequency, mode and bandwidth were confirmed with TX off. The GitHub download and installation paths were tested offline with both app slots simulated. Automatic RTTY speed and shift detection missed the ten-second target in 8 of 425 synthetic cases on all three ports. Select a known speed and shift manually if needed. The previous [G90.26 package](firmware/Tab5/v2.4.0-G90.26/) remains available.
 
 RadHive adapted [QRP-Atlas by Steffen Lav (OZ1LAV)](https://github.com/SteffenLav/QRP-Atlas) for the Xiegu G90 and G90S under [GPL-3.0](LICENSE). On GitHub, select **Download raw file** on the package page. The signed update is for a Tab5 already running G90.13 or later. The radio and adapter run separate firmware.
 
-Follow the [Wi-Fi update guide](docs/ota.md) to install and restart. This release fixes a timing issue that could interrupt an SSTV transmission. The 500 ms audio stall limit remains in effect.
+Follow the [Wi-Fi update guide](docs/ota.md) to install and restart. TX starts off after restart. The 500 ms audio stall limit remains in effect.
 
 ## Connect the radio
 
@@ -38,7 +46,7 @@ Follow the [Wi-Fi update guide](docs/ota.md) to install and restart. This releas
 2. Check that J2 supplies the spectrum and waterfall and that J12 supplies frequency and mode. The gray BW readout follows the receiver. Adjust bandwidth on the radio.
 3. Tap the S-meter to open [G90 settings](docs/radio-settings.md). TX starts off. Check the J11 ACC connection and radio settings in the guide before enabling TX. The Tab5 TX button controls permission to send audio. Each mode has its own send control.
 
-The [bundled manual](docs/kx3-manual/kx3/index.md) describes the shared KX3 interface. Use the G90 guide for radio-specific controls, wiring and levels.
+The [bundled G90 manual](docs/kx3-manual/kx3/index.md) covers the shared controls and G90 operation. Use the IP address shown on the Tab5 to open the browser interface. On networks with mDNS, the Tab5 also advertises `g90.local`. Use the numeric IP address for local firmware uploads.
 
 ## Build from source
 
@@ -56,10 +64,13 @@ To run the offline tests with Clang, AddressSanitizer, UndefinedBehaviorSanitize
 ```sh
 python3 -B tests/run.py
 node tests/ota_web.js
+node tests/web_stream_pacing.cjs
 python3 -B tools/check_tx_guard.py
 ```
 
-For the optional interface comparison, set `TAB5_KX3` to a matching KX3 development checkout containing the upstream v2.4.0 tag and run `python3 -B tests/check_interface.py`.
+To replay the GitHub updater with the ESP-IDF Python environment, run `python -B tests/ota_github.py firmware/Tab5/v2.5.1-G90.28/v2.5.1-G90.28.g90`.
+
+For the optional interface comparison, set `TAB5_KX3` to a matching KX3 development checkout containing the upstream v2.5.1 tag and run `python3 -B tests/check_interface.py`.
 
 ## Source and licenses
 

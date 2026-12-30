@@ -2,7 +2,7 @@
 
 ## Contacts
 
-The shared contact log and ADIF facilities remain available in the KX3 build,
+The shared contact log and ADIF facilities remain available in the G90 build,
 including the CW page's station/contact controls. Verify callsign, locator,
 mode, frequency and reports before logging or uploading a contact.
 Export a copy of your log before maintenance or changing firmware.
