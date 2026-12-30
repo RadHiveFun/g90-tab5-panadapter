@@ -6,6 +6,13 @@ This firmware brings the spectrum display, waterfall and radio controls of [QRP-
 >
 > The board will go on sale at [elekitsorparts.com](https://elekitsorparts.com/).
 
+| Tab5 mounted above the G90S | RadHive G90 adapter board |
+| :---: | :---: |
+| [![Tab5 above a Xiegu G90S with the Panadapter button at the top left of the mode menu](docs/images/g90-tab5-mode-menu.jpg)](docs/images/g90-tab5-mode-menu.jpg) | [![Adapter connected to the G90S with CAT, I/Q, USB-C and ACC cables](docs/images/g90-adapter-ports-and-connections.jpg)](docs/images/g90-adapter-ports-and-connections.jpg) |
+| Tap **Panadapter** in the upper left to see the spectrum and waterfall. | One USB-C cable carries I/Q and CAT data from the board to the Tab5. |
+
+Photos from [Building a Standalone Panadapter for the Xiegu G90](https://elekitsorparts.com/building-a-standalone-panadapter-for-the-xiegu-g90/) on ELEKITSORPARTS. The article also covers wiring, assembly and the 3D-printed stand.
+
 Copyright © 2026 Steffen Lav (OZ1LAV)  
 Copyright © 2026 RadHive (G90 and G90S modifications)
 
