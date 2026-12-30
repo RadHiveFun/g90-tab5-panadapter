@@ -1,0 +1,38 @@
+menu "Tab5 G90 receiver"
+    config G90_VID
+        hex "G90 adapter USB vendor ID"
+        range 0x1 0xfffe
+        default 0xcafe
+    config G90_PID
+        hex "G90 adapter USB product ID"
+        range 0x1 0xfffe
+        default 0x4011
+    config G90_ACC_CHECK
+        bool "Diagnostics only: withhold I/Q selection and stay in ACC"
+        default n
+        help
+            Count duplicate ACC pairs with read-only CAT polling. Do not select
+            I/Q, feed the DSP or draw any spectrum in this diagnostic build.
+    config G90_RADIO_CONTROL
+        bool "G90 CAT tuning, settings and meters"
+        depends on !G90_ACC_CHECK
+        default y
+        help
+            Allow typed, readback-checked CAT controls. Disable for a passive
+            frequency/mode monitor. This option does not enable keying.
+    config G90_TX
+        bool "Operator TX via G90 ACC playback and DTR"
+        depends on G90_RADIO_CONTROL
+        default n
+        help
+            Use the existing TX level control to enable the current USB
+            session. Does not enable keyed test tones, an amp or raw CAT.
+    config G90_CAT_RIT
+        bool "Detect G90 RIT via CI-V 21 00"
+        depends on G90_RADIO_CONTROL
+        default y
+        help
+            Poll the signed offset. Zero clears RIT on the G90. Older
+            echo-only radios stop being probed after two missed replies
+            until the CAT link reconnects. Writes require readback.
+endmenu

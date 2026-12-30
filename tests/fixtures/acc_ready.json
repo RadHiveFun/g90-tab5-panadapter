@@ -1,0 +1,8 @@
+{
+  "description": "G90 draft v1, first mount, ACC ready, both streaming interfaces closed, outputs muted",
+  "status_setup": "c0 60 00 00 39 47 20 00",
+  "status_reply": "47 39 30 41 01 20 00 00 02 00 80 00 6f 00 00 00 01 00 00 00 01 00 00 00 00 4b 00 00 80 bb 00 00",
+  "iq_setup": "40 61 01 00 39 47 00 00",
+  "product_setup": "c0 62 02 00 39 47 20 00",
+  "product": "g90_uac_adapter"
+}

@@ -1,0 +1,20 @@
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.patch text eol=lf
+tools/patches/tab5.patch -whitespace
+*.g90 binary
+*.bin binary
+*.gz binary
+*.wasm binary
+*.zip binary
+*.png binary
+*.jpg binary
+
+# Preserve the original bytes of files supplied with mixed or CRLF endings.
+components/ft8_lib/.clang-format -text
+components/ft8_lib/LICENSE -text
+components/m5stack_tab5/Kconfig -text
+components/m5stack_tab5/LICENSE -text
+main/feat/rx_rec_wav.inc -text
+main/net/www/FORGE-README.txt -text

@@ -1,0 +1,10 @@
+# Name,    Type, SubType, Offset,    Size,     Flags
+# Same 16 MB layout as Tab5 v2.4.0. Keep user_nvs and storage at their
+# existing offsets. This receiver does not mount or erase either one.
+nvs,       data, nvs,     0x9000,    0x6000,
+phy_init,  data, phy,     0xf000,    0x1000,
+ota_0,     app,  ota_0,   0x10000,   0x800000,
+user_nvs,  data, nvs,     0x810000,  0x6000,
+storage,   data, spiffs,  0x820000,  0x100000,
+otadata,   data, ota,     0x920000,  0x2000,
+ota_1,     app,  ota_1,   0x930000,  0x6D0000,

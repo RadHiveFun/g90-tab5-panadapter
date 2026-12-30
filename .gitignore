@@ -1,0 +1,31 @@
+# ESP-IDF outputs. The release configuration is tracked.
+/build*/
+/managed_components/
+/dependencies.lock
+/sdkconfig.old
+/flash_backups/
+*.elf
+*.map
+*.log
+*.py[cod]
+__pycache__/
+.DS_Store
+._*
+.vscode/
+.idea/
+
+# Signing material, bench data and local settings
+ota-keys/
+private/
+verification/
+archive/
+/firmware/G90S/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.der
+*.env
+.env.*
+*.local.*

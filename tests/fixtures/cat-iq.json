@@ -1,0 +1,120 @@
+{
+  "time": "2026-12-23T16:21:02+08:00",
+  "port": "/dev/cu.usbmodem31104",
+  "before": {
+    "status": {
+      "requested": "IQ",
+      "active": "IQ",
+      "state": "READY",
+      "error": "none",
+      "flags": 224,
+      "capabilities": 43,
+      "session": 1,
+      "generation": 28,
+      "baud": 19200,
+      "rate": 48000
+    },
+    "version": "0.1.0-dev.2+bench",
+    "cat": {
+      "to_radio": 0,
+      "to_usb": 1,
+      "fifo_overflows": 0,
+      "buffer_full": 0,
+      "framing": 0,
+      "coding_mismatches": 0,
+      "uart_short": 0,
+      "usb_short": 0
+    },
+    "elf_sha256": "447a761b7c72a0f063b08f62924e336325a5e2a2b4e209fdd9ce73d048af42dd"
+  },
+  "queries": [
+    {
+      "tx": "fe fe 70 e0 03 fd",
+      "rx": "fe fe 70 e0 03 fd fe fe e0 70 03 00 40 07 14 00 fd",
+      "frequency_hz": 14074000
+    },
+    {
+      "tx": "fe fe 70 e0 04 fd",
+      "rx": "fe fe 70 e0 04 fd fe fe e0 70 04 01 02 fd",
+      "mode": "USB"
+    }
+  ],
+  "opened": {
+    "status": {
+      "requested": "IQ",
+      "active": "IQ",
+      "state": "READY",
+      "error": "none",
+      "flags": 224,
+      "capabilities": 43,
+      "session": 1,
+      "generation": 28,
+      "baud": 19200,
+      "rate": 48000
+    },
+    "version": "0.1.0-dev.2+bench",
+    "cat": {
+      "to_radio": 0,
+      "to_usb": 1,
+      "fifo_overflows": 0,
+      "buffer_full": 0,
+      "framing": 0,
+      "coding_mismatches": 4,
+      "uart_short": 0,
+      "usb_short": 0
+    },
+    "elf_sha256": "447a761b7c72a0f063b08f62924e336325a5e2a2b4e209fdd9ce73d048af42dd"
+  },
+  "queried": {
+    "status": {
+      "requested": "IQ",
+      "active": "IQ",
+      "state": "READY",
+      "error": "none",
+      "flags": 224,
+      "capabilities": 43,
+      "session": 1,
+      "generation": 28,
+      "baud": 19200,
+      "rate": 48000
+    },
+    "version": "0.1.0-dev.2+bench",
+    "cat": {
+      "to_radio": 12,
+      "to_usb": 32,
+      "fifo_overflows": 0,
+      "buffer_full": 0,
+      "framing": 0,
+      "coding_mismatches": 4,
+      "uart_short": 0,
+      "usb_short": 0
+    },
+    "elf_sha256": "447a761b7c72a0f063b08f62924e336325a5e2a2b4e209fdd9ce73d048af42dd"
+  },
+  "after": {
+    "status": {
+      "requested": "IQ",
+      "active": "IQ",
+      "state": "READY",
+      "error": "none",
+      "flags": 224,
+      "capabilities": 43,
+      "session": 1,
+      "generation": 28,
+      "baud": 19200,
+      "rate": 48000
+    },
+    "version": "0.1.0-dev.2+bench",
+    "cat": {
+      "to_radio": 12,
+      "to_usb": 32,
+      "fifo_overflows": 0,
+      "buffer_full": 0,
+      "framing": 0,
+      "coding_mismatches": 4,
+      "uart_short": 0,
+      "usb_short": 0
+    },
+    "elf_sha256": "447a761b7c72a0f063b08f62924e336325a5e2a2b4e209fdd9ce73d048af42dd"
+  }
+}
