@@ -27,6 +27,11 @@ int main(void)
     }
     memset(candidate, '9', 32);
     assert(CHECK());
+    running = "v2.5.1-G90.28";
+    strcpy(candidate, "v2.5.1-G90.29");
+    assert(!CHECK());
+    strcpy(candidate, "v2.5.1-G90.27");
+    assert(CHECK());
     running = "v2.5.1-G90.27";
     strcpy(candidate, "v2.5.1-G90.28");
     assert(!CHECK());

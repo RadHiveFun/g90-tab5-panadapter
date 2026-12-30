@@ -199,7 +199,7 @@ static void test_versions(void) {
     char body[512],url[192];
     const char *bad[]={"v2.4.0-dev.21","v2.4.0-r0","v2.4.0-r01","v02.4.0","2.4.0","v2.4.0/../","v2.4.0-r","v2.4.0+git","v2.4.10000"};
     for (unsigned i=0;i<sizeof(bad)/sizeof(*bad);i++) assert(!g90_release_url(bad[i],url,sizeof(url)));
-    assert(!g90_release_url("v2.5.1-G90.28/extra",url,sizeof(url)));
+    assert(!g90_release_url("v2.5.1-G90.29/extra",url,sizeof(url)));
     assert(!g90_release_url("v2.5.1-G90.028",url,sizeof(url)));
     assert(!g90_release_url("v2.5.1-G90.0",url,sizeof(url)));
     assert(g90_release_url("v2.5.0-G90.1",url,sizeof(url)) && !g90_release_url("v2.5.0-G90.1",url,8));
@@ -226,7 +226,7 @@ int main(int argc, char **argv) {
     feed=load(argv[1],&feed_size); package=load(argv[2],&package_size);
     memcpy(authenticated,package,sizeof(authenticated));
     ota_update_mark_valid();
-    app_desc.version="v2.5.1-G90.27"; // predecessor
+    app_desc.version="v2.5.1-G90.28"; // predecessor
     const char *version=(const char *)package+OTA_ENVELOPE+48;
     snprintf(tag_url,sizeof(tag_url),"https://raw.githubusercontent.com/RadHiveFun/g90-tab5-panadapter/refs/tags/%s/firmware/Tab5/%s/%s.g90",version,version,version);
     test_versions();
@@ -248,7 +248,7 @@ int main(int argc, char **argv) {
     online=false; poll_once(); assert(!g90_ota_download(banner,why,sizeof(why)));
     online=true; poll_once(); now+=CHECK_DELAY_US; poll_once(); assert(rx_checks==4);
     app_desc.version=version; update_check_now(); poll_once(); assert(!update_check_available() && !banner[0]);
-    app_desc.version="v2.5.1-G90.27"; char *product=strstr((char *)feed,G90_OTA_TARGET); assert(product);
+    app_desc.version="v2.5.1-G90.28"; char *product=strstr((char *)feed,G90_OTA_TARGET); assert(product);
     product[0]^=1; update_check_now(); poll_once(); assert(!update_check_available() && g90_ota_check_error());
     product[0]^=1; check();
     assert(!g90_ota_download("v9.9.9",why,sizeof(why)));

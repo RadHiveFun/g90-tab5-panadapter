@@ -24,17 +24,19 @@ RadHive G90 Panadapter firmware is released under the [GNU General Public Licens
 
 From G90.24, PSK Reporter identifies the decoder as **RadHive G90 Panadapter** followed by the firmware version. For questions about this port, [contact RadHive](https://elekitsorparts.com/contact-us/) or email [hamgearusa@gmail.com](mailto:hamgearusa@gmail.com).
 
-## Tab5 firmware · v2.5.1-G90.28
+## Tab5 firmware · v2.5.1-G90.29
 
-[Download the signed Wi-Fi update](firmware/Tab5/v2.5.1-G90.28/v2.5.1-G90.28.g90) · [Matching source ZIP](firmware/Tab5/v2.5.1-G90.28/RadHive-G90-Panadapter-v2.5.1-G90.28-source.zip) · [Checksums](firmware/Tab5/v2.5.1-G90.28/SHA256SUMS.txt)
+[Download the signed Wi-Fi update](firmware/Tab5/v2.5.1-G90.29/v2.5.1-G90.29.g90) · [Matching source ZIP](firmware/Tab5/v2.5.1-G90.29/RadHive-G90-Panadapter-v2.5.1-G90.29-source.zip) · [Checksums](firmware/Tab5/v2.5.1-G90.29/SHA256SUMS.txt)
 
-**G90.28 adds GitHub updates on the Tab5.** If you run G90.13 through G90.27, install this version using the signed Wi-Fi update above. Open the Tab5’s numeric IP address in your browser, select the firmware version in the bottom bar and choose the downloaded .g90 file. Confirm the restart after verification.
+**G90.29 keeps CAT connected during FT4 and FT8 audio recovery.** After ten minutes of idle receive slots without a decode, the Tab5 refreshes its spectrum floor on the next I/Q batch. This keeps the USB stream open and avoids the brief loss of frequency, mode and bandwidth caused by reopening CAT. A real capture overrun still stops the stream for recovery.
+
+If you run G90.13 through G90.27, install this version using the signed Wi-Fi update above. Open the Tab5’s numeric IP address in your browser, select the firmware version in the bottom bar and choose the downloaded .g90 file. Confirm the restart after verification.
 
 From G90.28, the Tab5 checks this repository for newer signed firmware. Tap the version on the Tab5 to check manually. Choose **Download now** to verify an available update, then **Install & restart** when you are ready. Both steps require confirmation on the Tab5. The browser still accepts signed local files.
 
 This release follows [QRP-Atlas v2.5.1](https://github.com/SteffenLav/QRP-Atlas/tree/4af636d9f4d1f6a0178001fc780580ae4141b00e) and the matching KX3 port. It includes the 12-tile mode picker, revised settings drawer, Sound and Input controls, JS8 chat updates, live WSPR waterfall while waiting for a slot and improved browser streaming.
 
-**Testing.** G90.28 passed a signed Wi-Fi installation and receive checks on a Tab5 with a G90S. I/Q, CAT frequency, mode and bandwidth were confirmed with TX off. The GitHub download and installation paths were tested offline with both app slots simulated. Automatic RTTY speed and shift detection missed the ten-second target in 8 of 425 synthetic cases on all three ports. Select a known speed and shift manually if needed. The previous [G90.26 package](firmware/Tab5/v2.4.0-G90.26/) remains available.
+**Testing.** The G90.29 receiver test covers an idle reset during live CAT polling, invalid I/Q batches and a full receive buffer. The GitHub updater tests cover both app slots and reject damaged packages. Automatic RTTY speed and shift detection missed the ten-second target in 8 of 425 synthetic cases on all three ports. Select a known speed and shift manually if needed. The previous [G90.28 package](firmware/Tab5/v2.5.1-G90.28/) remains available.
 
 RadHive adapted [QRP-Atlas by Steffen Lav (OZ1LAV)](https://github.com/SteffenLav/QRP-Atlas) for the Xiegu G90 and G90S under [GPL-3.0](LICENSE). On GitHub, select **Download raw file** on the package page. The signed update is for a Tab5 already running G90.13 or later. The radio and adapter run separate firmware.
 
@@ -68,7 +70,7 @@ node tests/web_stream_pacing.cjs
 python3 -B tools/check_tx_guard.py
 ```
 
-To replay the GitHub updater with the ESP-IDF Python environment, run `python -B tests/ota_github.py firmware/Tab5/v2.5.1-G90.28/v2.5.1-G90.28.g90`.
+To replay the GitHub updater with the ESP-IDF Python environment, run `python -B tests/ota_github.py firmware/Tab5/v2.5.1-G90.29/v2.5.1-G90.29.g90`.
 
 For the optional interface comparison, set `TAB5_KX3` to a matching KX3 development checkout containing the upstream v2.5.1 tag and run `python3 -B tests/check_interface.py`.
 

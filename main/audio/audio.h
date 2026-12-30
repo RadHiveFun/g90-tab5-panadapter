@@ -190,16 +190,12 @@ void audio_tx_digital_abort(void);
 /**
  * @brief Request a soft audio reset on the next live sample batch.
  *
- * Sets the same flag the UAC stream-restart path sets, causing
- * ui_flat_mode_reset() to fire when the next non-empty audio poll
- * arrives.  Safe to call from any task.
+ * Re-seed the spectrum floor on the next accepted I/Q batch. The USB
+ * session, dial and queued samples stay live. Safe to call from any task.
  */
 void audio_request_reset(void);
 
-// Drop any partial 6-byte I/Q frame held from a previous UAC session. Called
-// when a session starts or ends - a new stream begins on a frame boundary, and
-// carrying a fragment across would misalign the interleave from the first
-// sample. See the s_carry notes in audio.c.
+// G90 delivers aligned stereo pairs. No partial frame carries across streams.
 void audio_reset_frame_alignment(void);
 
 // Stop and close the USB audio stream deliberately, on our way out - see

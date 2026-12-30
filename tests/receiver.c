@@ -302,7 +302,9 @@ bool cat_poll_is_paused(void) { return false; }
 typedef void *RingbufHandle_t;
 #define ESP_ERR_NOT_SUPPORTED 3
 #define xRingbufferCreateWithCaps(...) ((void*)1)
-static unsigned held_bytes;
+static unsigned held_bytes, floor_resets;
+static bool ring_full;
+void ui_flat_mode_reset(void) { floor_resets++; }
 static void *xRingbufferReceive(RingbufHandle_t r, size_t *bytes, int wait)
 {
     if (held_bytes == 8) { held_bytes = 4; return NULL; }
@@ -319,7 +321,7 @@ static int xRingbufferSend(RingbufHandle_t r, const void *buf, size_t bytes, int
     assert(s.active == G90_IQ && bytes == 7680 && r && !wait);
     const int16_t *v = buf;
     assert(v[0] == -1234 && v[1] == INT16_MAX && v[2] == 123 && v[3] == -200);
-    return 1;
+    return !ring_full;
 }
 void iq_balance_reset(void) {}
 void iq_balance_apply(int16_t *i, int16_t *q) {}
@@ -343,6 +345,27 @@ static int uac_host_device_read(void *dev, uint8_t *raw, size_t cap, uint32_t *n
 #ifndef CONFIG_G90_ACC_CHECK
     int16_t probe[] = {-1234, INT16_MIN, 123, 200};
     memcpy(raw, probe, sizeof(probe));
+    // Simulate FT4's idle recovery while I/Q and CAT are both live.
+    static uint32_t epoch, connection, seq;
+    if (batches == 7500 && reads == 6000) {
+        epoch = audio_g90_epoch();
+        connection = atomic_load(&token);
+        seq = frame.sequence;
+        assert(audio_dial_for_last_read() == 14074000 && !floor_resets);
+        iq_balance_reset();
+        audio_request_reset();
+        audio_request_reset();
+        assert(!audio_g90_push(raw, 0, epoch));
+        assert(!audio_g90_push(raw, 3, epoch));
+        assert(!audio_g90_push(raw, *n, epoch + 1));
+        assert(!floor_resets);
+    }
+    if (batches == 7500 && reads == 6001) {
+        assert(floor_resets == 1 && frame.sequence == seq + 1);
+        assert(audio_g90_epoch() == epoch && atomic_load(&token) == connection);
+        assert(audio_dial_for_last_read() == 14074000 && !audio_get_dropped_total());
+        assert(!cat.timeouts && !cat.rejects);
+    }
 #endif
 #ifdef CONFIG_G90_RADIO_CONTROL
     if (batches==7500 && (reads==25 || reads==55)) {
@@ -445,6 +468,16 @@ int main(void)
             assert(!still_bound() && g90_unique(devices,count,&bound));
         }
     }
+#ifndef CONFIG_G90_ACC_CHECK
+    assert(floor_resets == 1 && !audio_get_dropped_total());
+    ring_full = true;
+    reads = 0;
+    assert(!strcmp(connect_device(), "Capture overrun"));
+    assert(audio_get_dropped_total() == 1920);
+    disconnect_device("overrun");
+    ring_full = false;
+    puts("PASS  FT4 soft reset keeps I/Q, CAT, dial and epoch live, full ring still stops capture");
+#endif
     // Adapter resumed the old alternate after suspend, before re-identification.
     assert(!stopped);
     s.flags |= G90_CAPTURE;

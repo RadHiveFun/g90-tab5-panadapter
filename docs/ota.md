@@ -28,10 +28,10 @@ G90.19 reserves the playback endpoint before writing flash. It refuses a busy ra
 From the repository root, use the ESP-IDF Python environment to verify the bundled update with the public key in [g90_ota_key.h](../main/net/g90_ota_key.h).
 
 ```sh
-python -B tools/g90_ota.py verify firmware/Tab5/v2.5.1-G90.28/v2.5.1-G90.28.g90
+python -B tools/g90_ota.py verify firmware/Tab5/v2.5.1-G90.29/v2.5.1-G90.29.g90
 ```
 
-The [release folder](../firmware/Tab5/v2.5.1-G90.28/) includes checksums, the signed update, the installer and product pages, the license and matching source code. Keep those files together when hosting the pages.
+The [release folder](../firmware/Tab5/v2.5.1-G90.29/) includes checksums, the signed update, the installer and product pages, the license and matching source code. Keep those files together when hosting the pages.
 
 You can compile the project and program a Tab5 by USB using the [build instructions](../README.md#build-from-source). The RadHive signing key is required only to create updates accepted by a RadHive installation. If you maintain your own builds, use your own key pair, keep the signing key private and install your public key in the first build over USB.
 

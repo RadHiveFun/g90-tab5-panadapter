@@ -4,6 +4,7 @@
 #include "receiver.h"
 #include "dsp.h"
 #include "iq_balance.h"
+#include "ui.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/ringbuf.h"
 #include "freertos/task.h"
@@ -15,7 +16,7 @@
 #define SAMPLE_RING_BYTES (128 * 1024)
 static RingbufHandle_t s_ring;
 static atomic_uint s_epoch, s_dropped_total, s_dial;
-static atomic_bool s_reset;
+static atomic_bool s_flat_reset_pending;
 static EXT_RAM_BSS_ATTR int16_t decoded[4096];
 
 esp_err_t audio_init(void)
@@ -68,7 +69,7 @@ bool audio_g90_push(const uint8_t *pcm, size_t bytes, uint32_t epoch)
 {
     // IF2 and the receive ring both deliver complete four-byte stereo pairs.
     if (!s_ring || epoch != audio_g90_epoch() || !bytes || bytes % 4 ||
-        bytes > sizeof(decoded) || atomic_exchange(&s_reset, false)) return false;
+        bytes > sizeof(decoded)) return false;
     memcpy(decoded, pcm, bytes);
     for (size_t i = 0; i < bytes / 2; i += 2) {
         decoded[i+1] = g90_q(decoded[i+1]);
@@ -77,6 +78,9 @@ bool audio_g90_push(const uint8_t *pcm, size_t bytes, uint32_t epoch)
     uint32_t before = audio_get_dropped_total();
     audio_push_pairs(decoded, bytes / 4);
     if (audio_get_dropped_total() != before) return false;
+    // FT4/FT8 idle recovery requests a fresh spectrum floor. Returning false
+    // here would close both USB streams and discard the live CAT session.
+    if (atomic_exchange(&s_flat_reset_pending, false)) ui_flat_mode_reset();
     dsp_rxaudio_forward(decoded, bytes / 4);
     return true;
 }
@@ -96,7 +100,7 @@ uint32_t audio_rx_source_rate_hz(void)
     return receiver_latest(&f) ? f.rate : 0;
 }
 bool audio_kx3_spur_compatible(void) { return false; }
-void audio_request_reset(void) { atomic_store(&s_reset, true); }
+void audio_request_reset(void) { atomic_store(&s_flat_reset_pending, true); }
 void audio_reset_frame_alignment(void) { audio_request_reset(); }
 void audio_usb_shutdown(void) { receiver_stop(); }
 
