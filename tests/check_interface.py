@@ -65,7 +65,7 @@ changed = {p for p in old if (root/p).read_bytes() != (kx3/p).read_bytes()}
 # Same reader banner and virtual touch gate as KX3. G90 tags can be longer.
 reader = "main/ui/reader_view.c"
 assert (root/reader).read_text() == (kx3/reader).read_text().replace(
-    "KX3 %s available", "G90 %s available").replace("ver[24]", "ver[32]")
+    "kx3_release", "g90_release").replace("ver[24]", "ver[32]")
 allowed.add(reader)
 # The published KX3 r2 README adds a pointer to the bundled license.
 # Keep the embedded Forge asset and every web control in the comparison.
@@ -152,6 +152,12 @@ assert '"ota_install"' not in page and 'action: "ota_reboot"' in page
 assert all(x in ota for x in ("virtual_touch_set_local_only(true)", "g90_ota_download(pressed_version",
                                "g90_ota_install(pressed_version", "Download now", "Install & restart"))
 assert "ota_github" in page and "install on Tab5" in page
+assert 'snprintf(shown_version, sizeof(shown_version), "%s", latest)' in ota
+assert "g90_release_label(latest, offer_label" in ota and "g90_release_label(running, current_label" in ota
+assert '"Update %s", offer_label' in ota and ota.count('"%s verified", offer_label') == 2
+assert "checkPageIsStale(u.running)" in page and "u.running_label" in page and "u.target_label" in page
+assert not changed.intersection({"main/ui/ft8_time_modal.c", "main/ui/gps_status_view.c"})
+print("PASS  KX3 FT8/FT4 clock and GPS code, separate labels and OTA confirmation IDs")
 print("PASS  native GitHub confirmations, physical press check and signed local update control")
 inventory("LVGL event registrations", native, r"\blv_obj_add_event_cb\s*\(.*?\)\s*;")
 inventory("widget creation sites", native, r"\b(?:lv_\w+_create|mk_btn)\s*\(")

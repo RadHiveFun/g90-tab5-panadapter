@@ -3,6 +3,18 @@
 #include "cJSON.h"
 #include <stdio.h>
 
+void g90_release_label(const char *version, char *out, size_t len)
+{
+    // Preserve published names through v2.5.1-G90.30. Later upstream
+    // bases can start at r1 since the base is compared before the revision.
+    unsigned v[4];
+    if (version && g90_version(version, v) &&
+        g90_version_allowed(version, "v2.5.1-G90.30", false))
+        snprintf(out, len, "v%u.%u.%u-G90-r%u", v[0], v[1], v[2], v[3]);
+    else
+        snprintf(out, len, "%s", version ? version : "");
+}
+
 static int hex_digit(char ch)
 {
     if (ch >= '0' && ch <= '9') return ch - '0';

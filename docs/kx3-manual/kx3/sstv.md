@@ -9,9 +9,9 @@
 
 ## Save and view
 
-With a mounted TF (microSD) card, the receiver automatically saves pictures as BMP files under `qmx-panadapter/sstv/`. **Save** writes the current picture. **Saved pictures** opens the upstream browser. Without a card you can still receive and view the current image.
+With a mounted TF (microSD) card, the receiver automatically saves pictures as BMP files in the station backup folder under `sstv/`. **Save** writes the current picture. **Saved pictures** opens the upstream browser. Without a card you can still receive and view the current image.
 
-Pictures made with the earlier KX3 development receiver stay on the card. Their long filenames and different BMP format keep them out of the upstream list. Use the card on a computer to view those files.
+To view older pictures that do not appear in the gallery, open the card on a computer.
 
 ## Send a picture
 
@@ -19,4 +19,4 @@ Connect TX audio, set your callsign and check the simplex dial and audio drive. 
 
 Tap **Choose picture to send**, select a picture or your card, choose **Send this one**, then choose Robot 36, Martin M1 or Scottie S1. **Transmit picture** keys the radio. **Stop** interrupts transmission and requests receive.
 
-The web page also accepts pictures from your computer. These are stored in `qmx-panadapter/sstv/tx/`.
+Pictures you upload from a computer go in the `tx/` subfolder inside `sstv/`.

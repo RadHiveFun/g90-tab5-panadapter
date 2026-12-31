@@ -22,4 +22,4 @@ Check the spectrum range and smoothing. Use the listening controls for local aud
 
 ## Help and updates
 
-Use the browser version label for a signed G90 update. If verification fails, keep the running version and check the package and network.
+Connect to Wi-Fi and tap the version on the bottom bar to check GitHub. For a signed file on your computer, select the version label in the browser. See [Firmware updates](kx3/settings.md). If verification fails, keep the running version and check the package and network.

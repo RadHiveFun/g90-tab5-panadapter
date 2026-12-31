@@ -18,7 +18,7 @@ TX starts off. Tap **TX OFF** to enable Tab5 audio. This alone leaves the radio 
 
 ## RX spur filter
 
-The KX3 spur correction is bypassed on G90. Check the I/Q cable, power supply and USB connections if unwanted lines appear.
+The G90 uses the adapter’s I/Q signal without spur correction. Check the I/Q cable, power supply and USB connections if unwanted lines appear.
 
 ## Display customization
 

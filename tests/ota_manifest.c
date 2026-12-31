@@ -27,6 +27,11 @@ int main(void)
     }
     memset(candidate, '9', 32);
     assert(CHECK());
+    running = "v2.5.1-G90.30";
+    strcpy(candidate, "v2.5.1-G90-r31");
+    assert(CHECK()); // Display label is not a valid signed descriptor.
+    strcpy(candidate, "v2.5.1-G90.31");
+    assert(!CHECK());
     running = "v2.5.1-G90.29";
     strcpy(candidate, "v2.5.1-G90.30");
     assert(!CHECK());

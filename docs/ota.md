@@ -12,6 +12,12 @@ The browser displays GitHub progress and cannot confirm either step. Its version
 
 A failed check can mean the stable feed is unpublished, the network is unavailable or the Tab5 clock has not synchronized. Local uploads continue to work without GitHub.
 
+## Release names and compatibility
+
+The Tab5 and browser display **v2.5.1-G90-r31**. A Tab5 on G90.30 will offer **v2.5.1-G90.31** before installation. Both names identify the same update. The signed file is named `v2.5.1-G90.31.g90`.
+
+The public release title and source tag use `vX.Y.Z-G90-rN`. A second tag, `vX.Y.Z-G90.N`, points to the same source commit. Older updaters use that exact spelling for the application version, feed, folder and file. Keep the two tags together and leave earlier releases unchanged. The status API exposes `update.running_label` and `update.target_label` for display. Use the original `running`, `latest` and `ota_ver` values for software comparisons and approval checks.
+
 ## Install from a browser
 
 1. Finish the QSO, stop any queued sends and turn WSPR TX off. On **G90.18 and earlier**, also set the Tab5's **TX level** to **Off**. Starting with **G90.19** an idle TX level may remain enabled. The version currently running controls admission. Keep the Tab5 powered. The radio and adapter can stay disconnected.
@@ -28,10 +34,10 @@ G90.19 reserves the playback endpoint before writing flash. It refuses a busy ra
 From the repository root, use the ESP-IDF Python environment to verify the bundled update with the public key in [g90_ota_key.h](../main/net/g90_ota_key.h).
 
 ```sh
-python -B tools/g90_ota.py verify firmware/Tab5/v2.5.1-G90.30/v2.5.1-G90.30.g90
+python -B tools/g90_ota.py verify firmware/Tab5/v2.5.1-G90.31/v2.5.1-G90.31.g90
 ```
 
-The [release folder](../firmware/Tab5/v2.5.1-G90.30/) includes checksums, the signed update, the installer and product pages, the license and matching source code. Keep those files together when hosting the pages.
+The [release folder](../firmware/Tab5/v2.5.1-G90.31/) includes checksums, the signed update, the installer and product pages, the license and matching source code. Keep those files together when hosting the pages.
 
 You can compile the project and program a Tab5 by USB using the [build instructions](../README.md#build-from-source). The RadHive signing key is required only to create updates accepted by a RadHive installation. If you maintain your own builds, use your own key pair, keep the signing key private and install your public key in the first build over USB.
 

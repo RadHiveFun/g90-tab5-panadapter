@@ -11,6 +11,11 @@
 // Atlas checks compile-time false and reject any direct QDX keying request.
 static inline const char *cat_radio_name(void) { return "G90"; }
 static inline bool cat_is_qdx(void) { return false; }
+// The G90 CI-V driver has no TM/GP radio clock. FT8/FT4 and GPS use Tab5 time.
+static inline bool cat_has_radio_clock(void)
+{
+    return false;
+}
 static inline bool cat_qdx_keyed(void) { return false; }
 static inline bool cat_qdx_tx_band_ok(uint32_t lo, uint32_t hi) { return false; }
 static inline const char *cat_qdx_model_label(void) { return "Unavailable"; }

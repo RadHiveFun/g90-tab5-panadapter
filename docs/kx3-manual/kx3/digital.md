@@ -74,8 +74,8 @@ Alternate-speed reception is optional and defaults to Off.
 The WSPR page supports receive and scheduled/repeated USB-audio transmission.
 Configure the beacon identity, frequency and scheduling controls before
 enabling transmit. Duty-cycle or band-hopping choices can schedule later
-bursts; disable transmit when finished. QMX PA-reduction and QMX hardware
-telemetry controls are not available on G90.
+bursts. Disable transmit when finished. Set power and monitor the
+transmitter on the G90.
 
 ### WSPR receive
 

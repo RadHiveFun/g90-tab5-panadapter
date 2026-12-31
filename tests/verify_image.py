@@ -56,7 +56,7 @@ tx = "#define CONFIG_G90_TX 1" in config
 assert "#define CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE 1" in config
 required.update("""esp_ota_begin esp_ota_write esp_ota_end esp_ota_abort esp_ota_set_boot_partition
     esp_ota_mark_app_valid_cancel_rollback ota_update_upload mbedtls_pk_verify
-    update_check_start g90_release_parse g90_release_url g90_ota_download g90_ota_install
+    update_check_start g90_release_parse g90_release_label g90_release_url g90_ota_download g90_ota_install
     virtual_touch_set_local_only ota_run_github""".split())
 excluded = set("""ota_update_start
     try_open_qmx dsps_fird_f32_arp4 dsps_fir_f32_arp4 dsps_fft2r_fc32_arp4_""".split())

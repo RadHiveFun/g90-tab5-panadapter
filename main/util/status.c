@@ -2,6 +2,7 @@
 #include "display.h"
 #include "net/update_check.h"
 #include "net/ota_update.h"
+#include "net/g90_release.h"
 #include "ui/ota_modal.h"
 #include "battery.h"
 #include "wifi.h"
@@ -204,30 +205,6 @@ static uint32_t battery_color(int level)
 }
 
 
-// #218: the bottom-bar version label is CENTRE-aligned at a fixed offset and
-// grows both ways, so it collides with the SD dot and the clock if the text
-// gets long. A release version ("v1.8.9") is short; a dev build
-// ("v1.8.8-9-g7f4451a-dirty") is not, and it was overlapping both neighbours.
-// Keep only "vX.Y.Z" for display - the full string is still in the boot log,
-// /api/status and the diagnostic download, where it matters.
-static void short_ver(const char *in, char *out, size_t out_sz)
-{
-    if (!in || !out || !out_sz) { if (out && out_sz) out[0] = 0; return; }
-    const char *rev = strstr(in, "-G90.");
-    if (rev) {
-        snprintf(out, out_sz, "%s", rev + 1);
-        return;
-    }
-    size_t n = 0, dashes = 0;
-    while (in[n] && n < out_sz - 1) {
-        if (in[n] == '-' && ++dashes >= 1) break;   // stop at the first -N-g...
-        out[n] = in[n];
-        n++;
-    }
-    out[n] = 0;
-}
-
-
 // ---------------------------------------------------------------------------
 // #239: what a TAP on the bottom-bar update line means - it opens the window,
 // and nothing else.
@@ -358,16 +335,9 @@ static void status_task(void *arg)
             // until proven otherwise"), and the remedy it prescribes: a
             // file-local static is safe because status_task is the ONLY caller
             // and there is exactly one of it.
-            // The RUNNING version is shown VERBATIM, not shortened - a dev
-            // build's "-N-gHASH[-dirty]" suffix is exactly the fact that was
-            // hidden here before, and hiding it is what let the dev Tab5 run
-            // a drifted build (git HEAD one commit past the v1.9.1 tag) while
-            // both screens still read a clean "v1.9.1", indistinguishable from
-            // the real release. over_s/latest_s stay shortened - those always
-            // come from a published release tag, never a local build, so
-            // there is nothing to hide there in the first place.
+            // Format public versions only after reading the raw update IDs.
             static char running[48], over_s[32], latest_s[32];
-            snprintf(running, sizeof(running), "%s", esp_app_get_description()->version);
+            g90_release_label(esp_app_get_description()->version, running, sizeof(running));
 
             int  opct = 0;
             static char omsg[128], over[32], latest[32];
@@ -387,18 +357,8 @@ static void status_task(void *arg)
             }
             ota_update_get_target_version(over, sizeof(over));
             update_check_get_latest(latest, sizeof(latest));
-            short_ver(over,   over_s,   sizeof(over_s));
-            short_ver(latest, latest_s, sizeof(latest_s));
-            // ⚠ And the RUNNING version too. short_ver() exists precisely to
-            // keep this slot to "vX.Y.Z" (its own comment says so), but it was
-            // only ever applied to the target - so on a dev build the line read
-            // "v1.9.2-9-g7580eb4-dirty -> v1.9.2 42%", the auto-shrink dropped
-            // to a tiny font, and it still ran into the SD text and the clock.
-            // Operator, from the bench. The full string is still in the boot
-            // log, /api/status and the diagnostic download, where it matters.
-            static char running_s[24];
-            short_ver(running, running_s, sizeof(running_s));
-
+            g90_release_label(over, over_s, sizeof(over_s));
+            g90_release_label(latest, latest_s, sizeof(latest_s));
 
             // Wording and colours are the operator's, chosen to fit at the
             // ORIGINAL montserrat_24 - every state below is ~20 characters,
@@ -647,9 +607,6 @@ static void status_task(void *arg)
             // those are the other two copies of this switch.
             case TIME_SOURCE_UNIT_GPS: clk_suffix = " UTC(U-GPS)"; break;
             case TIME_SOURCE_SNTP:   clk_suffix = " UTC(NTP)"; break;
-            // QMX source: GPS when auto-detected as GPS-disciplined, else the
-            // plain-QMX RTC (naive offline fallback).
-            case TIME_SOURCE_QMX:    clk_suffix = time_sync_qmx_gps_confirmed() ? " UTC(GPS)" : " UTC(QMX)"; break;
             case TIME_SOURCE_RTC:    clk_suffix = " UTC(RTC)"; break;
             case TIME_SOURCE_MANUAL: clk_suffix = " UTC(MAN)"; break;
             case TIME_SOURCE_FT8:
@@ -823,7 +780,9 @@ void status_bar_start(void)
         char ver_buf[40];
         const esp_app_desc_t *d = esp_app_get_description();
         const char *t = d->time;   // "HH:MM:SS"
-        snprintf(ver_buf, sizeof(ver_buf), "%s (%.5s)", d->version, t);
+        char label[32];
+        g90_release_label(d->version, label, sizeof(label));
+        snprintf(ver_buf, sizeof(ver_buf), "%s (%.5s)", label, t);
         ui_set_bottom_version(ver_buf);
     }
     ui_set_update_tap_cb(update_line_tap);   // #218

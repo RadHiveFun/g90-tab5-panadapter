@@ -15,6 +15,8 @@ typedef struct {
     uint8_t sha256[32];
 } g90_release_t;
 
+// Display only. Preserve raw IDs for feed parsing, OTA URLs and approvals.
+void g90_release_label(const char *version, char *out, size_t len);
 bool g90_release_parse(const char *text, size_t len, const char *running,
                        g90_release_t *out, bool *newer);
 bool g90_release_url(const char *version, char *out, size_t len);

@@ -5,6 +5,7 @@
 #include "ui.h"
 #include "display.h"
 #include "net/ota_update.h"
+#include "net/g90_release.h"
 #include "net/update_check.h"
 #include "virtual_touch.h"
 #include "wifi/wifi.h"
@@ -205,10 +206,14 @@ static void refresh(void)
     const char *ok_text = NULL;
 
     snprintf(shown_version, sizeof(shown_version), "%s", latest);
+    // Compare and confirm the original OTA ID, regardless of how it is displayed.
+    char current_label[32], offer_label[32];
+    g90_release_label(running, current_label, sizeof(current_label));
+    g90_release_label(latest, offer_label, sizeof(offer_label));
     const char *error = g90_ota_check_error();
     s_action = ACT_NONE;
     if (st == OTA_DONE && !ota_update_from_github()) {
-        snprintf(title, sizeof(title), "%s verified", latest);
+        snprintf(title, sizeof(title), "%s verified", offer_label);
         snprintf(body, sizeof(body), "Restart this Tab5 to run the signed update?");
         if (ota_update_restart_allowed()) {
             ok_text = "Restart now";
@@ -216,33 +221,33 @@ static void refresh(void)
             s_action = ACT_LOCAL_RESTART;
         } else snprintf(body, sizeof(body), "Wait for the radio to return to receive.");
     } else if (st == OTA_DONE) {
-        snprintf(title, sizeof(title), "%s verified", latest);
+        snprintf(title, sizeof(title), "%s verified", offer_label);
         snprintf(body, sizeof(body), "Install and restart this Tab5?\nPower off to discard the download.");
         ok_text = "Install & restart";
         ok_col = 0x2E7D46;
         s_action = ACT_RESTART;
     } else if (st == OTA_RUNNING) {
-        if (g90_ota_installing()) snprintf(title, sizeof(title), "Installing %s", latest);
+        if (g90_ota_installing()) snprintf(title, sizeof(title), "Installing %s", offer_label);
         else snprintf(title, sizeof(title), "%s  %d%%", ota_update_from_github() ? "Downloading" : "Uploading", pct);
         snprintf(body, sizeof(body), "Keep the Tab5 powered on.\nTransmit controls are paused.");
     } else if (update_check_in_progress()) {
         snprintf(title, sizeof(title), "Checking GitHub");
-        snprintf(body, sizeof(body), "Looking for G90 firmware newer than\n%s.", running);
+        snprintf(body, sizeof(body), "Looking for G90 firmware newer than\n%s.", current_label);
     } else if (st == OTA_FAILED) {
         snprintf(title, sizeof(title), "Update stopped");
         snprintf(body, sizeof(body), "%s", msg);
         ok_text = "Check again";
         s_action = ACT_CHECK;
     } else if (update_check_available() && latest[0] && wifi_is_connected()) {
-        snprintf(title, sizeof(title), "G90 update %s", latest);
-        snprintf(body, sizeof(body), "Running %s. TX pauses for download.\nYou choose when to install.", running);
+        snprintf(title, sizeof(title), "Update %s", offer_label);
+        snprintf(body, sizeof(body), "Running %s.\nTX pauses during download.", current_label);
         ok_text = "Download now";
         s_action = ACT_DOWNLOAD;
     } else {
         bool online = wifi_is_connected();
         snprintf(title, sizeof(title), "%s", !online ? "Wi-Fi offline" :
                  error ? "Check failed" : latest[0] ? "Up to date" : "G90 firmware");
-        snprintf(body, sizeof(body), "Running %s.\n%s", running, !online ?
+        snprintf(body, sizeof(body), "Running %s.\n%s", current_label, !online ?
                  "Connect to Wi-Fi to check GitHub." : error ? error : "Check GitHub for stable G90 updates.");
         ok_text = "Check now";
         s_action = ACT_CHECK;

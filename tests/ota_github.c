@@ -195,6 +195,25 @@ static void failed(void) {
     stable(); check();
 }
 static void test_versions(void) {
+    char label[32], path[240];
+    const char *ids[] = {"v2.5.1-G90.31", "v2.5.1-G90.30", "v2.4.0-G90.32",
+        "v2.5.2-G90.1", "v2.6.0-G90.1", "v3.0.0-G90.1", "v2.5.1-G90.031",
+        "v2.5.1-G90-r31", "v2.5.1-KX3-r1", "v99999.99999.99999-G90.99999", NULL};
+    const char *labels[] = {"v2.5.1-G90-r31", "v2.5.1-G90.30", "v2.4.0-G90.32",
+        "v2.5.2-G90-r1", "v2.6.0-G90-r1", "v3.0.0-G90-r1", "v2.5.1-G90.031",
+        "v2.5.1-G90-r31", "v2.5.1-KX3-r1", "v99999.99999.99999-G90-r99999", ""};
+    for (size_t i=0; i<sizeof(ids)/sizeof(*ids); ++i) {
+        g90_release_label(ids[i],label,sizeof label);
+        assert(!strcmp(label,labels[i]));
+    }
+    assert(g90_release_url(ids[0],path,sizeof path));
+    assert(strstr(path,"refs/tags/v2.5.1-G90.31/firmware/Tab5/v2.5.1-G90.31/v2.5.1-G90.31.g90"));
+    assert(!g90_release_url(labels[0],path,sizeof path));
+    assert(g90_version_allowed(ids[0],ids[1],false));
+    assert(!g90_version_allowed(ids[1],ids[0],false));
+    assert(!g90_version_allowed(labels[0],ids[1],false));
+    assert(g90_version_allowed(ids[3],ids[0],false));
+    puts("PASS  public release labels, historical names and OTA-only IDs");
     g90_release_t out; bool newer;
     char body[512],url[192];
     const char *bad[]={"v2.4.0-dev.21","v2.4.0-r0","v2.4.0-r01","v02.4.0","2.4.0","v2.4.0/../","v2.4.0-r","v2.4.0+git","v2.4.10000"};
@@ -227,8 +246,10 @@ int main(int argc, char **argv) {
     memcpy(authenticated,package,sizeof(authenticated));
     ota_update_mark_valid();
     const char *version=(const char *)package+OTA_ENVELOPE+48;
-    // Replay either the published image or the next local candidate.
-    const char *previous = !strcmp(version,"v2.5.1-G90.29") ? "v2.5.1-G90.28" : "v2.5.1-G90.29";
+    // Include the actual shipping updater on the G90-r31 transition.
+    const char *previous = !strcmp(version,"v2.5.1-G90.29") ? "v2.5.1-G90.28" :
+                           !strcmp(version,"v2.5.1-G90.30") ? "v2.5.1-G90.29" : "v2.5.1-G90.30";
+    printf("Replay %s -> %s\n", previous, version);
     app_desc.version=previous;
     snprintf(tag_url,sizeof(tag_url),"https://raw.githubusercontent.com/RadHiveFun/g90-tab5-panadapter/refs/tags/%s/firmware/Tab5/%s/%s.g90",version,version,version);
     test_versions();

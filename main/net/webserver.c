@@ -32,6 +32,9 @@
 #include "wifi.h"             // wifi_get_ssid, wifi_get_rssi_dbm, wifi_get_ip
 #include "cat.h"
 #include "kx3_port.h"
+#if KX3_PORT_RECEIVE_ONLY
+#include "net/g90_release.h"
+#endif
 #include "cw_decode.h"              // cat_get_frequency, cat_get_band_list, cat_set_*
 #include "ui.h"
 #include "audio.h"          // audio_ring_backlog_pairs - spectrum staleness               // ui_get_*, ui_set_zoom
@@ -171,6 +174,17 @@ extern uint32_t qmx_lv_event_chain_bad;
 #include "cat/qdx_model.h"    // the QDX band set - settings GET/POST
 
 static const char *TAG = "webserver";
+
+// Only the download name changes. Keep SD backup names and config keys stable.
+// String literals outlive the handler, as required by httpd_resp_set_hdr().
+#if KX3_PORT_RECEIVE_ONLY
+#define WEB_FILE_PREFIX "g90"
+#define WEB_ATTACHMENT(suffix) "attachment; filename=" WEB_FILE_PREFIX suffix
+#else
+#define WEB_FILE_PREFIX "qmx"
+#define WEB_ATTACHMENT(suffix) (cat_is_qdx() ? "attachment; filename=qdx" suffix : \
+                                              "attachment; filename=" WEB_FILE_PREFIX suffix)
+#endif
 
 static httpd_handle_t s_server = NULL;
 
@@ -1163,6 +1177,16 @@ static esp_err_t status_handler(httpd_req_t *req)
         char over[32];
         ota_update_get_target_version(over, sizeof(over));
         if (over[0]) cJSON_AddStringToObject(up, "ota_ver", over);
+#if KX3_PORT_RECEIVE_ONLY
+        // Preserve machine-readable version fields for clients and diagnostics.
+        char label[32];
+        g90_release_label(esp_app_get_description()->version, label, sizeof(label));
+        cJSON_AddStringToObject(up, "running_label", label);
+        if (over[0] || latest[0]) {
+            g90_release_label(over[0] ? over : latest, label, sizeof(label));
+            cJSON_AddStringToObject(up, "target_label", label);
+        }
+#endif
         if (omsg[0]) cJSON_AddStringToObject(up, "ota_error", omsg);
     }
     // #217: WS health, so a reported PSD stall can be matched against what the
@@ -1590,7 +1614,9 @@ static esp_err_t status_handler(httpd_req_t *req)
          * bar) and ui/ft8_time_modal.c. */
         const char *tsn = ts == TIME_SOURCE_UNIT_GPS ? "U-GPS"
                         : ts == TIME_SOURCE_SNTP   ? "NTP"
+#if !KX3_PORT_RECEIVE_ONLY
                         : ts == TIME_SOURCE_QMX    ? (time_sync_qmx_gps_confirmed() ? "GPS" : "QMX")
+#endif
                         : ts == TIME_SOURCE_RTC    ? "RTC"
                         : ts == TIME_SOURCE_FT8    ? "FT8"
                         : ts == TIME_SOURCE_MANUAL ? "manual" : "none";
@@ -2229,8 +2255,8 @@ static esp_err_t cmd_handler(httpd_req_t *req)
     const char *action = cJSON_GetStringValue(cJSON_GetObjectItem(root, "action"));
 
 #if KX3_PORT_RECEIVE_ONLY
-    // Keep QMX-specific hardware actions out of the KX3 web surface. Regular
-    // FT8/FT4 CQ, reply, parity and QSO controls are handled by the native KX3
+    // Keep QMX-specific hardware actions out of the G90 web surface. Regular
+    // FT8/FT4 CQ, reply, parity and QSO controls are handled by the native G90
     // PCM transmitter and intentionally pass through this filter.
     if (action && (!strcmp(action, "sweep_start") ||
                    !strcmp(action, "tune_start") ||
@@ -2241,6 +2267,8 @@ static esp_err_t cmd_handler(httpd_req_t *req)
                    !strcmp(action, "qmx_ports") ||
                    !strcmp(action, "qmx_term_probe") ||
                    !strcmp(action, "term_view") ||
+                   !strcmp(action, "gp_sync") ||
+                   !strcmp(action, "gp_probe") ||
                    !strcmp(action, "time_redetect")
 #if !KX3_PORT_WSPR_TX_ENABLED
                    || !strcmp(action, "wspr_tx_test")
@@ -2250,7 +2278,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         httpd_resp_set_status(req, "403 Forbidden");
         httpd_resp_set_type(req, "application/json");
         httpd_resp_sendstr(req,
-            "{\"ok\":false,\"error\":\"This QMX-specific action is not available in the G90 build\"}");
+            "{\"ok\":false,\"error\":\"This action is unavailable on the G90\"}");
         return ESP_OK;
     }
 #endif
@@ -5951,7 +5979,7 @@ static esp_err_t ss_bmp_handler(httpd_req_t *req)
     time_t now = time(NULL);
     struct tm tm_utc;
     gmtime_r(&now, &tm_utc);
-    snprintf(cd, sizeof(cd), "inline; filename=qmx-shot-%04d%02d%02d-%02d%02d%02d.bmp",
+    snprintf(cd, sizeof(cd), "inline; filename=" WEB_FILE_PREFIX "-shot-%04d%02d%02d-%02d%02d%02d.bmp",
              tm_utc.tm_year + 1900, tm_utc.tm_mon + 1, tm_utc.tm_mday,
              tm_utc.tm_hour, tm_utc.tm_min, tm_utc.tm_sec);
 
@@ -6067,8 +6095,7 @@ static esp_err_t log_handler(httpd_req_t *req)
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     /* qdx-log.txt on a QDX (Mark N8MH, 2026-11-27): the name says which radio. */
-    httpd_resp_set_hdr(req, "Content-Disposition", cat_is_qdx()
-                       ? "attachment; filename=qdx-log.txt" : "attachment; filename=qmx-log.txt");
+    httpd_resp_set_hdr(req, "Content-Disposition", WEB_ATTACHMENT("-log.txt"));
 
     // Pause the spectrum stream so this download has the WiFi TX path to itself.
     webserver_ws_set_paused(true);
@@ -6151,8 +6178,7 @@ static esp_err_t saved_log_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    httpd_resp_set_hdr(req, "Content-Disposition", cat_is_qdx()
-                       ? "attachment; filename=qdx-log-saved.txt" : "attachment; filename=qmx-log-saved.txt");
+    httpd_resp_set_hdr(req, "Content-Disposition", WEB_ATTACHMENT("-log-saved.txt"));
 
     // Always serve the FLASH-persisted copy (rotated older generation first,
     // then the current file) - it is written every 30 s regardless of WiFi
@@ -7264,8 +7290,7 @@ static esp_err_t adif_import_sd_handler(httpd_req_t *req)
     // held nothing new, and the page has to be able to tell them apart.
     if (added < 0 && ir.found == 0)
         cJSON_AddStringToObject(root, "error",
-            "No QSO log found on the SD card. Check a card is inserted and that "
-            "it holds qmx-panadapter/qso.adi.");
+            "Insert the SD card with the station backup and check that it contains qso.adi.");
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (!out) return httpd_resp_send_500(req);
@@ -7756,7 +7781,7 @@ static const httpd_uri_t uri_forge_js = {
 };
 
 // GET /api/config — download all settings + memory channels as an editable
-// INI text file (qmx-config.txt). Includes secrets (wifi_pass/qrz/eqsl) so it
+// INI text file (g90-config.txt). Includes secrets (wifi_pass/qrz/eqsl) so it
 // works as a full backup; the file is the user's to keep private.
 static esp_err_t config_get_handler(httpd_req_t *req)
 {
@@ -7764,7 +7789,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     char *body = config_io_export(&len);
     if (!body) return httpd_resp_send_500(req);
     httpd_resp_set_type(req, "text/plain");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=g90-config.txt");
+    httpd_resp_set_hdr(req, "Content-Disposition", WEB_ATTACHMENT("-config.txt"));
     esp_err_t err = httpd_resp_send(req, body, len);
     free(body);
     return err;
@@ -9051,7 +9076,7 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
         if (cJSON_HasObjectItem(root, unported_cw[i])) {
             cJSON_Delete(root);
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
-                "G90 does not use QMX absolute/relative monitor or QSK controls; use the radio for break-in");
+                "Set monitor and break-in controls on the G90");
             return ESP_FAIL;
         }
     }
@@ -9109,8 +9134,9 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
         if (strcasecmp(s, rx_source_str(rx_source_parse(s))) != 0) {
             cJSON_Delete(root);
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
-                "rx_source: unknown or not implemented in this build "
-                "(qmx_usb and line_in are the working sources)");
+                KX3_PORT_RECEIVE_ONLY ? "Choose the G90 USB adapter or line-in as the audio source"
+                    : "rx_source: unknown or not implemented in this build "
+                      "(qmx_usb and line_in are the working sources)");
             return ESP_FAIL;
         }
     }
@@ -11598,7 +11624,7 @@ static esp_err_t term_post_handler(httpd_req_t *req)
     httpd_resp_set_status(req, "403 Forbidden");
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req,
-        "{\"ok\":false,\"error\":\"QMX terminal is unavailable in the G90 port\"}");
+        "{\"ok\":false,\"error\":\"The radio terminal is unavailable on the G90\"}");
 #endif
     bool ok = false;
     const char *err = NULL;

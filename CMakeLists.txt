@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 set(IDF_TARGET esp32p4)
 set(TAB5_UPSTREAM_VERSION "v2.5.1")
-set(G90_REVISION 30)
+# Public title vX.Y.Z-G90-rN. Keep the signed app ID readable by G90.30.
+set(G90_REVISION 31)
 set(PROJECT_VER "${TAB5_UPSTREAM_VERSION}-G90.${G90_REVISION}")
 include("$ENV{IDF_PATH}/tools/cmake/project.cmake")
 if(NOT "$ENV{IDF_VERSION}" STREQUAL "5.5.5")
